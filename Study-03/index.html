@@ -1,0 +1,156 @@
+<!-- 수정: 2026-10-29 10:08 (게임 모드 선택, 타이머·콤보·힌트·일시정지 UI, 상세 결과 추가) -->
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>퀴즈 게임 - 지식의 도전</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <!-- 시작 화면 -->
+        <div id="startScreen" class="screen active">
+            <div class="start-content">
+                <h1 class="title">🎯 퀴즈 게임</h1>
+                <p class="subtitle">게임 모드를 선택하세요</p>
+
+                <div class="mode-list">
+                    <!-- 전체 도전 모드 -->
+                    <button class="mode-card" data-mode="full">
+                        <span class="mode-icon">🏆</span>
+                        <span class="mode-name">전체 도전</span>
+                        <span class="mode-desc">모든 카테고리에서 40문제</span>
+                    </button>
+
+                    <!-- 카테고리별 도전 모드 -->
+                    <div class="mode-card mode-card-static">
+                        <span class="mode-icon">📚</span>
+                        <span class="mode-name">카테고리별 도전</span>
+                        <span class="mode-desc">카테고리를 골라 10문제</span>
+                        <div class="categories-preview">
+                            <button class="category-chip" data-category="한국사">🏛️ 한국사</button>
+                            <button class="category-chip" data-category="세계지리">🌍 세계지리</button>
+                            <button class="category-chip" data-category="과학">🔬 과학</button>
+                            <button class="category-chip" data-category="예술과 문화">🎨 예술과 문화</button>
+                        </div>
+                    </div>
+
+                    <!-- 스피드 퀴즈 모드 -->
+                    <button class="mode-card" data-mode="speed">
+                        <span class="mode-icon">⚡</span>
+                        <span class="mode-name">스피드 퀴즈</span>
+                        <span class="mode-desc">20문제 · 문제당 15초 제한</span>
+                    </button>
+                </div>
+
+                <!-- 점수 규칙 안내 -->
+                <ul class="rules">
+                    <li>정답 10점 · 10초 안에 맞히면 +3 · 힌트 없이 맞히면 +2</li>
+                    <li>연속 정답 보너스: 3연속 +2 · 5연속 +5 · 10연속 +10</li>
+                    <li>💡 힌트(오답 2개 제거) 게임당 3회 · 단축키 1–4 선택, H 힌트, P 일시정지, Enter 다음</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- 퀴즈 화면 -->
+        <div id="quizScreen" class="screen">
+            <div class="quiz-header">
+                <div class="progress-info">
+                    <span id="currentQuestion">1</span> / <span id="totalQuestions">10</span>
+                </div>
+                <div class="combo-info" id="comboInfo">🔥 0연속</div>
+                <div class="timer-info" id="timerInfo">⏱ 0초</div>
+                <div class="score-info">
+                    점수: <span id="currentScore">0</span>
+                </div>
+            </div>
+
+            <div class="progress-bar">
+                <div id="progressFill" class="progress-fill"></div>
+            </div>
+
+            <div class="quiz-content">
+                <div class="quiz-toolbar">
+                    <div class="category-badge" id="categoryBadge">한국사</div>
+                    <div class="quiz-tools">
+                        <button id="hintBtn" class="tool-btn">💡 힌트 <span id="hintCount">3</span></button>
+                        <button id="pauseBtn" class="tool-btn">⏸ 일시정지</button>
+                    </div>
+                </div>
+
+                <h2 id="questionText" class="question">문제가 여기 표시됩니다</h2>
+
+                <div id="optionsContainer" class="options-container">
+                    <!-- 옵션들이 동적으로 생성됨 -->
+                </div>
+
+                <!-- 일시정지 화면 (문제를 가림) -->
+                <div id="pauseOverlay" class="pause-overlay">
+                    <div class="pause-content">
+                        <h3>⏸ 일시정지</h3>
+                        <p>타이머가 멈췄습니다. 계속하면 문제가 다시 보입니다.</p>
+                        <div class="pause-actions">
+                            <button id="resumeBtn" class="btn btn-primary">계속하기</button>
+                            <button id="quitBtn" class="btn btn-ghost">그만하기</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 피드백 모달 -->
+            <div id="feedbackModal" class="feedback-modal">
+                <div class="feedback-content">
+                    <div id="feedbackIcon" class="feedback-icon"></div>
+                    <h3 id="feedbackTitle">정답!</h3>
+                    <p id="feedbackScore" class="feedback-score"></p>
+                    <p id="feedbackExplanation">설명이 여기 표시됩니다</p>
+                    <button id="nextBtn" class="btn btn-secondary">다음 문제</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 결과 화면 -->
+        <div id="resultScreen" class="screen">
+            <div class="result-content">
+                <h1 class="result-title">🏆 퀴즈 완료!</h1>
+                <p class="result-mode" id="resultMode"></p>
+
+                <div class="result-stats">
+                    <div class="stat-card">
+                        <div class="stat-value" id="finalScore">0</div>
+                        <div class="stat-label">최종 점수</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="correctCount">0</div>
+                        <div class="stat-label">정답 개수</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="accuracyRate">0%</div>
+                        <div class="stat-label">정답률</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="avgResponseTime">0.0초</div>
+                        <div class="stat-label">평균 응답 시간</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="longestStreak">0연속</div>
+                        <div class="stat-label">최장 연속 정답</div>
+                    </div>
+                </div>
+
+                <div class="category-results" id="categoryResults">
+                    <!-- 카테고리별 결과가 동적으로 생성됨 -->
+                </div>
+
+                <div class="result-actions">
+                    <button id="restartBtn" class="btn btn-primary">다시 시작</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="questions.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
