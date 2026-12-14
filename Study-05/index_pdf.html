@@ -1,0 +1,1702 @@
+<!DOCTYPE html>
+<!-- 작성: 2026-12-15 04:59 / 수정: 2026-12-15 05:33 (추출 응답 unmappedRatio로 '일부 글자를 읽지 못했어요' 경고 배지, 최근 요약에도 저장), 2026-12-15 05:51 (여러 탭 최근 요약 동기화, NO_TEXT 글꼴·AUTH·TIMEOUT 안내 구분, 다시 요약 호출 수 '최대 m회', 파일 오류에 파일 이름, 보던 최근 요약 삭제 시 처음 화면), 2026-12-15 05:56 (totalCharsIsEstimate면 '전체 n자 이상', 503 BUSY는 같은 파일 다시 시도) -->
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <meta name="description" content="PDF를 끌어다 놓으면 글자를 뽑아 AI가 핵심을 한국어로 요약해 주는 문서 도구" />
+  <title>PDF 문서 요약</title>
+  <!-- 파비콘을 문서 안에 넣어 서버에 /favicon.ico 요청(404)이 가지 않게 한다 -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M14 4h26l12 12v44H14z' fill='%23ffffff' stroke='%231e3a6e' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M40 4v12h12' fill='none' stroke='%231e3a6e' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M22 30h20M22 38h20M22 46h12' stroke='%231e3a6e' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <style>
+    /* ───── 디자인 값 (색·간격·글꼴) ───── */
+    :root {
+      /* 면과 선 */
+      --bg: #f2f4f7;
+      --surface: #ffffff;
+      --surface-2: #f7f8fa;
+      --line: #dde2e8;
+      --line-strong: #b9c2ce;
+
+      /* 글자 */
+      --text: #17202b;
+      --muted: #555f6d;
+
+      /* 포인트 색(남색) */
+      --accent: #1e3a6e;
+      --accent-hover: #142a52;
+      --accent-soft: #eaf0f9;
+      --accent-line: #9db1d4;
+
+      /* 상태 색 */
+      --ok: #1d6640;
+      --ok-soft: #e7f3ec;
+      --warn: #6d4500;
+      --warn-soft: #fdf4de;
+      --warn-line: #e5c27a;
+      --danger: #9e2626;
+      --danger-soft: #fdf0ef;
+      --danger-line: #e6a9a6;
+
+      /* 글꼴 (시스템 글꼴만) */
+      --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕", "Noto Sans KR", "Segoe UI", sans-serif;
+
+      /* 간격·모서리 */
+      --gap-1: 4px;
+      --gap-2: 8px;
+      --gap-3: 12px;
+      --gap-4: 16px;
+      --gap-5: 24px;
+      --gap-6: 32px;
+      --gap-7: 48px;
+      --radius-s: 6px;
+      --radius: 10px;
+      --radius-l: 14px;
+      --shadow: 0 1px 2px rgba(23, 32, 43, 0.06), 0 4px 16px rgba(23, 32, 43, 0.05);
+      --focus: 0 0 0 3px #ffffff, 0 0 0 5px var(--accent);
+      --wrap: 760px;
+    }
+
+    /* ───── 기본 ───── */
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 16px;
+      line-height: 1.6;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+    }
+    h1, h2, h3, h4, p, ol, ul, dl, dd, figure { margin: 0; }
+    ul, ol { padding: 0; }
+    button, input { font: inherit; color: inherit; }
+    svg { flex: none; }
+    [hidden] { display: none !important; }
+
+    /* 포커스 표시는 지우지 않고 또렷하게 */
+    :focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--radius-s); }
+    [tabindex="-1"]:focus { outline: none; }
+    [tabindex="-1"]:focus-visible { box-shadow: none; }
+
+    /* 화면에는 숨기고 스크린 리더에는 읽히게 */
+    .sr-only {
+      position: absolute !important;
+      width: 1px; height: 1px;
+      padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0 0 0 0);
+      white-space: nowrap; border: 0;
+    }
+
+    .wrap { width: 100%; max-width: var(--wrap); margin: 0 auto; padding: 0 var(--gap-4); }
+
+    /* ───── 머리말 ───── */
+    .masthead {
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      /* 맨 위 얇은 남색 줄 — 문서 도구의 표지 띠 */
+      box-shadow: inset 0 3px 0 var(--accent);
+    }
+    .masthead .wrap { padding-top: var(--gap-6); padding-bottom: var(--gap-5); }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: var(--gap-2);
+      color: var(--accent);
+      font-size: 0.875rem; font-weight: 700; letter-spacing: 0.04em;
+    }
+    .masthead h1 {
+      margin-top: var(--gap-2);
+      font-size: clamp(1.625rem, 5vw, 2.125rem);
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+    .lede { margin-top: var(--gap-2); color: var(--muted); max-width: 36em; }
+
+    main.wrap { padding-top: var(--gap-5); padding-bottom: var(--gap-7); display: grid; gap: var(--gap-5); }
+
+    /* ───── 공통 판(패널) ───── */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-l);
+      padding: var(--gap-5);
+    }
+    .section-label {
+      font-size: 0.875rem; font-weight: 700; color: var(--muted);
+      letter-spacing: 0.02em;
+    }
+
+    /* ───── 버튼 ───── */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: var(--gap-2);
+      min-height: 44px; padding: 10px 18px;
+      border: 1px solid var(--line-strong); border-radius: var(--radius);
+      background: var(--surface); color: var(--text);
+      font-weight: 600; line-height: 1.3; text-align: center;
+      cursor: pointer;
+      transition: background-color 0.15s, border-color 0.15s;
+    }
+    .btn:hover { background: var(--surface-2); border-color: var(--muted); }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-quiet { border-color: transparent; background: transparent; color: var(--accent); padding-inline: 12px; }
+    .btn-quiet:hover { background: var(--accent-soft); border-color: transparent; }
+    .btn:disabled { cursor: not-allowed; opacity: 0.55; }
+
+    /* ───── 요약 길이 선택 ───── */
+    .settings { padding: var(--gap-4) var(--gap-5) var(--gap-5); }
+    .settings fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+    .settings legend { padding: 0; margin-bottom: var(--gap-3); }
+    .segments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap-2); }
+    .segment { position: relative; }
+    /* 라디오는 보이지 않게 두되 포커스·선택은 그대로 받는다 */
+    .segment input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+    .segment label {
+      display: flex; flex-direction: column; justify-content: center; gap: 2px;
+      min-height: 64px; height: 100%;
+      padding: 10px 12px 10px 36px;
+      border: 1px solid var(--line-strong); border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      position: relative;
+    }
+    /* 선택 표시: 동그라미 안 점 (색 + 모양) */
+    .segment label::before {
+      content: ""; position: absolute; left: 12px; top: 50%;
+      width: 16px; height: 16px; margin-top: -8px;
+      border: 2px solid var(--line-strong); border-radius: 50%;
+      background: var(--surface);
+    }
+    .seg-title { font-weight: 700; }
+    .seg-sub { font-size: 0.875rem; color: var(--muted); line-height: 1.35; }
+    .segment input:checked + label { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+    .segment input:checked + label::before { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 0 4px, var(--surface) 4.5px); }
+    .segment input:focus-visible + label { box-shadow: var(--focus); }
+    .segment input:disabled + label { opacity: 0.55; cursor: not-allowed; }
+    .segment input:disabled { cursor: not-allowed; }
+
+    .resummarize {
+      display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-2) var(--gap-3);
+      margin-top: var(--gap-4); padding-top: var(--gap-4);
+      border-top: 1px dashed var(--line-strong);
+    }
+    .resummarize-cost { color: var(--muted); font-size: 0.9375rem; }
+    .resummarize-note { color: var(--muted); font-size: 0.9375rem; }
+
+    /* ───── 화면 전환 ───── */
+    .screen { display: none; }
+    .screen.active { display: grid; gap: var(--gap-4); }
+
+    /* ───── 업로드 영역 ───── */
+    .dropzone {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--gap-3);
+      width: 100%; min-height: 240px;
+      padding: var(--gap-6) var(--gap-5);
+      border: 2px dashed var(--line-strong); border-radius: var(--radius-l);
+      background:
+        linear-gradient(var(--surface), var(--surface)) padding-box;
+      color: var(--text);
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background-color 0.15s, transform 0.15s;
+    }
+    .dropzone:hover { border-color: var(--accent-line); background: var(--surface-2); }
+    .dropzone:focus-visible { border-radius: var(--radius-l); border-color: var(--accent); }
+    .drop-sheet { color: var(--accent); transition: transform 0.2s; }
+    .drop-title { display: block; font-size: 1.0625rem; font-weight: 700; max-width: 22em; }
+    .drop-cta {
+      display: inline-flex; align-items: center; gap: var(--gap-2);
+      min-height: 44px; padding: 10px 20px;
+      border-radius: var(--radius);
+      background: var(--accent); color: #ffffff; font-weight: 700;
+    }
+    .dropzone:hover .drop-cta { background: var(--accent-hover); }
+    .drop-sub { display: block; color: var(--muted); font-size: 0.9375rem; }
+    /* 페이지 어디든 파일을 끌고 들어오면 영역을 미리 알려 준다 */
+    body.page-dragging .dropzone { border-color: var(--accent-line); background: var(--accent-soft); }
+    /* 영역 위에 올라오면 실선·진한 색으로 강조 */
+    .dropzone.is-over {
+      border-style: solid; border-color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: inset 0 0 0 2px var(--accent);
+    }
+    .dropzone.is-over .drop-sheet { transform: translateY(-6px); }
+
+    .facts-hint {
+      display: flex; flex-wrap: wrap; gap: var(--gap-2) var(--gap-4);
+      color: var(--muted); font-size: 0.9375rem;
+    }
+    .facts-hint span { display: inline-flex; align-items: center; gap: 6px; }
+
+    /* ───── 안내·오류 상자 ───── */
+    .error-box {
+      border: 1px solid var(--danger-line); border-left: 4px solid var(--danger);
+      border-radius: var(--radius);
+      background: var(--danger-soft);
+      padding: var(--gap-4) var(--gap-5);
+      display: grid; gap: var(--gap-2);
+    }
+    .error-title { display: flex; align-items: center; gap: var(--gap-2); color: var(--danger); font-size: 1.0625rem; }
+    .error-message { font-weight: 600; }
+    .error-message code, .footer code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9375em; background: rgba(23, 32, 43, 0.07); padding: 1px 6px; border-radius: 4px;
+    }
+    .error-hint { color: var(--muted); }
+    .error-file { display: flex; gap: 6px; align-items: flex-start; color: var(--text); font-size: 0.9375rem; }
+    .error-file svg { margin-top: 4px; color: var(--muted); }
+    .error-actions { display: flex; flex-wrap: wrap; gap: var(--gap-2); margin-top: var(--gap-2); }
+
+    .notice {
+      display: flex; gap: var(--gap-2); align-items: flex-start;
+      border: 1px solid var(--warn-line); border-radius: var(--radius);
+      background: var(--warn-soft); color: var(--warn);
+      padding: var(--gap-3) var(--gap-4);
+      font-size: 0.9375rem;
+    }
+    .notice svg { margin-top: 3px; }
+
+    /* ───── 처리 중 ───── */
+    .file-line {
+      display: flex; align-items: flex-start; gap: var(--gap-2);
+      font-weight: 600;
+    }
+    .file-line svg { margin-top: 4px; color: var(--accent); }
+    .file-size { color: var(--muted); font-weight: 400; white-space: nowrap; }
+    .progress-title { font-size: 1.25rem; margin-top: var(--gap-2); }
+
+    .steps { list-style: none; margin-top: var(--gap-5); display: grid; gap: 0; }
+    .step {
+      display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: var(--gap-3);
+      position: relative; min-height: 52px;
+    }
+    /* 단계 사이 세로 연결선 */
+    .step:not(:last-child)::after {
+      content: ""; position: absolute; left: 15px; top: 40px; bottom: -12px;
+      width: 2px; background: var(--line);
+    }
+    .step.is-done:not(:last-child)::after { background: var(--accent-line); }
+    .step-mark {
+      width: 32px; height: 32px; border-radius: 50%;
+      display: grid; place-items: center;
+      border: 2px solid var(--line-strong); background: var(--surface);
+      color: var(--muted); font-size: 0.875rem; font-weight: 700;
+      position: relative; z-index: 1;
+    }
+    .step-name { font-weight: 600; color: var(--muted); }
+    .step-state { font-size: 0.875rem; color: var(--muted); white-space: nowrap; }
+    .step.is-current .step-mark { border-color: var(--accent); color: var(--accent); }
+    .step.is-current .step-name { color: var(--text); font-weight: 700; }
+    .step.is-current .step-state { color: var(--accent); font-weight: 700; }
+    .step.is-done .step-mark { border-color: var(--accent); background: var(--accent); color: #ffffff; }
+    .step.is-done .step-name { color: var(--text); }
+    .step.is-done .step-state { color: var(--ok); font-weight: 600; }
+    /* 진행 중 단계의 돌아가는 테두리 */
+    .step.is-current .step-mark::before {
+      content: ""; position: absolute; inset: -2px; border-radius: 50%;
+      border: 2px solid transparent; border-top-color: var(--accent);
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .facts {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px;
+      background: var(--line); border: 1px solid var(--line); border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .facts > div { background: var(--surface-2); padding: 10px 14px; }
+    .facts dt { font-size: 0.8125rem; color: var(--muted); font-weight: 600; }
+    .facts dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .progress-panel .facts { margin-top: var(--gap-5); }
+    .chunk-notice {
+      margin-top: var(--gap-4);
+      padding: var(--gap-3) var(--gap-4);
+      border-radius: var(--radius); background: var(--accent-soft); color: var(--accent);
+      font-size: 0.9375rem; font-weight: 600;
+    }
+    .progress-foot {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-3);
+      margin-top: var(--gap-5); padding-top: var(--gap-4); border-top: 1px solid var(--line);
+    }
+    .elapsed { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+    /* ───── 결과(요약 문서) ───── */
+    .sheet {
+      background: var(--surface);
+      border: 1px solid var(--line); border-radius: var(--radius-l);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .sheet-meta {
+      background: var(--surface-2); border-bottom: 1px solid var(--line);
+      padding: var(--gap-4) var(--gap-5);
+      display: grid; gap: var(--gap-3);
+    }
+    .meta-row { display: flex; flex-wrap: wrap; gap: var(--gap-1) 0; color: var(--muted); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+    .meta-row > span:not(:last-child)::after { content: "·"; margin: 0 10px; color: var(--line-strong); }
+    .meta-row b { color: var(--text); font-weight: 700; }
+
+    .badges { list-style: none; display: flex; flex-wrap: wrap; gap: var(--gap-2); }
+    .badge {
+      display: inline-flex; align-items: flex-start; gap: 6px;
+      padding: 5px 10px; border-radius: 999px;
+      font-size: 0.875rem; font-weight: 600; line-height: 1.4;
+      border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent);
+    }
+    .badge svg { margin-top: 2px; }
+    .badge.is-warn { border-color: var(--warn-line); background: var(--warn-soft); color: var(--warn); }
+
+    .sheet-body { padding: var(--gap-5); display: grid; gap: var(--gap-5); }
+    .result-title { font-size: clamp(1.375rem, 4vw, 1.75rem); line-height: 1.3; letter-spacing: -0.015em; }
+    .oneline {
+      font-size: 1.125rem; line-height: 1.65; font-weight: 600;
+      padding: var(--gap-1) 0 var(--gap-1) var(--gap-4);
+      border-left: 4px solid var(--accent);
+    }
+    .block-title {
+      display: flex; align-items: center; gap: var(--gap-2);
+      font-size: 0.875rem; font-weight: 700; color: var(--muted); letter-spacing: 0.02em;
+      padding-bottom: var(--gap-2); margin-bottom: var(--gap-3);
+      border-bottom: 1px solid var(--line);
+    }
+    .block-title .count { font-weight: 600; color: var(--muted); }
+
+    /* 요점: 왼쪽 여백에 두 자리 번호 */
+    .points { list-style: none; counter-reset: pt; display: grid; gap: var(--gap-3); }
+    .points li {
+      counter-increment: pt;
+      display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: var(--gap-2);
+    }
+    .points li::before {
+      content: counter(pt, decimal-leading-zero);
+      color: var(--accent); font-weight: 800; font-variant-numeric: tabular-nums;
+      padding-top: 1px;
+    }
+
+    .sections { display: grid; gap: var(--gap-4); }
+    .sec h4 { font-size: 1rem; color: var(--accent); }
+    .sec p { margin-top: var(--gap-1); }
+
+    .tags { list-style: none; display: flex; flex-wrap: wrap; gap: var(--gap-2); }
+    .tags li {
+      padding: 4px 12px; border-radius: var(--radius-s);
+      border: 1px solid var(--line-strong); background: var(--surface-2);
+      font-size: 0.9375rem; font-weight: 600;
+    }
+
+    .sheet-actions {
+      display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-2) var(--gap-3);
+      padding: var(--gap-4) var(--gap-5);
+      border-top: 1px solid var(--line); background: var(--surface-2);
+    }
+    .copy-status { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ok); min-height: 1.6em; }
+    .copy-status.is-fail { color: var(--danger); }
+    .sheet-actions .spacer { flex: 1 1 auto; }
+
+    /* 원문 미리보기 */
+    .source { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); }
+    .source summary {
+      display: flex; align-items: center; gap: var(--gap-2);
+      min-height: 52px; padding: var(--gap-3) var(--gap-5);
+      cursor: pointer; font-weight: 700; list-style: none;
+      border-radius: var(--radius-l);
+    }
+    .source summary::-webkit-details-marker { display: none; }
+    .source summary .chev { transition: transform 0.15s; color: var(--accent); }
+    .source[open] summary .chev { transform: rotate(90deg); }
+    .source summary .source-meta { margin-left: auto; color: var(--muted); font-weight: 400; font-size: 0.9375rem; }
+    .source-text {
+      margin: 0 var(--gap-5) var(--gap-5);
+      max-height: 420px; overflow: auto;
+      padding: var(--gap-4);
+      border: 1px solid var(--line); border-radius: var(--radius);
+      background: var(--surface-2);
+      white-space: pre-wrap; font-family: var(--font); font-size: 0.9375rem; line-height: 1.7;
+    }
+    .source-missing { color: var(--muted); font-size: 0.9375rem; display: flex; gap: var(--gap-2); align-items: flex-start; }
+    .source-missing svg { margin-top: 3px; }
+
+    /* ───── 최근 요약 ───── */
+    .recent-head { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-3); }
+    .recent-head h2 { font-size: 1.125rem; }
+    .recent-note { color: var(--muted); font-size: 0.875rem; margin-top: var(--gap-1); }
+    .recent-list { list-style: none; margin-top: var(--gap-4); border-top: 1px solid var(--line); }
+    .recent-item { display: flex; align-items: stretch; gap: var(--gap-1); border-bottom: 1px solid var(--line); }
+    .recent-open {
+      flex: 1 1 auto; min-width: 0;
+      display: grid; gap: 2px; text-align: left;
+      min-height: 56px; padding: 10px var(--gap-2);
+      border: 0; background: transparent; cursor: pointer;
+      border-radius: var(--radius-s);
+    }
+    .recent-open:hover { background: var(--surface-2); }
+    .recent-open:hover .recent-title { text-decoration: underline; text-underline-offset: 3px; }
+    .recent-title { font-weight: 700; color: var(--accent); }
+    .recent-meta { font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .recent-current { font-size: 0.8125rem; font-weight: 700; color: var(--ok); margin-left: 6px; white-space: nowrap; }
+    .recent-delete {
+      flex: none; width: 44px; min-height: 44px; align-self: center;
+      display: grid; place-items: center;
+      border: 0; border-radius: var(--radius-s); background: transparent; color: var(--muted); cursor: pointer;
+    }
+    .recent-delete:hover { background: var(--danger-soft); color: var(--danger); }
+    .recent-open:disabled, .recent-delete:disabled { cursor: not-allowed; opacity: 0.55; }
+
+    /* ───── 확인 창 ───── */
+    .dialog {
+      width: min(420px, calc(100vw - 32px));
+      border: 1px solid var(--line); border-radius: var(--radius-l);
+      padding: 0; color: var(--text); box-shadow: 0 20px 60px rgba(23, 32, 43, 0.25);
+    }
+    .dialog::backdrop { background: rgba(23, 32, 43, 0.45); }
+    .dialog-body { padding: var(--gap-5); display: grid; gap: var(--gap-3); }
+    .dialog-title { font-size: 1.125rem; }
+    .dialog-text { color: var(--muted); }
+    .dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--gap-2); margin-top: var(--gap-2); }
+    .btn-danger { background: var(--danger); border-color: var(--danger); color: #ffffff; }
+    .btn-danger:hover { background: #7f1d1d; border-color: #7f1d1d; }
+
+    /* ───── 꼬리말 ───── */
+    .footer { color: var(--muted); font-size: 0.875rem; padding-bottom: var(--gap-6); display: grid; gap: var(--gap-1); }
+
+    /* ───── 넓은 화면 ───── */
+    @media (min-width: 640px) {
+      .wrap { padding: 0 var(--gap-5); }
+      .facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .dropzone { min-height: 280px; }
+    }
+
+    /* ───── 좁은 화면 (360px 근처) ───── */
+    @media (max-width: 420px) {
+      .panel, .settings { padding: var(--gap-4); }
+      .segment label { padding: 10px 8px 10px 30px; }
+      .segment label::before { left: 8px; }
+      .sheet-body, .sheet-meta, .sheet-actions { padding-left: var(--gap-4); padding-right: var(--gap-4); }
+      .source summary { padding-left: var(--gap-4); padding-right: var(--gap-4); flex-wrap: wrap; }
+      .source-text { margin-left: var(--gap-4); margin-right: var(--gap-4); }
+      .sheet-actions .btn { flex: 1 1 auto; }
+      .sheet-actions .spacer { display: none; }
+    }
+
+    /* ───── 움직임 줄이기 ───── */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+      .dropzone.is-over .drop-sheet { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- ───── 머리말 ───── -->
+  <header class="masthead">
+    <div class="wrap">
+      <p class="eyebrow">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M15 2v5h5"/><path d="M9 13h8M9 17h5" stroke-linecap="round"/></svg>
+        문서 도구
+      </p>
+      <h1>PDF 문서 요약</h1>
+      <p class="lede">PDF를 올리면 글자를 뽑아 핵심을 한국어로 정리해요. 영어 문서도 한국어로 요약해요.</p>
+    </div>
+  </header>
+
+  <main class="wrap" id="main">
+    <!-- ───── 요약 길이 선택 (모든 화면에서 같은 자리) ───── -->
+    <section class="panel settings" aria-label="요약 설정">
+      <fieldset id="lengthGroup">
+        <legend class="section-label">요약 길이</legend>
+        <div class="segments">
+          <div class="segment">
+            <input type="radio" name="length" id="lengthShort" value="short" />
+            <label for="lengthShort"><span class="seg-title">짧게</span><span class="seg-sub">요점 3개</span></label>
+          </div>
+          <div class="segment">
+            <input type="radio" name="length" id="lengthMedium" value="medium" checked />
+            <label for="lengthMedium"><span class="seg-title">보통</span><span class="seg-sub">요점 5개</span></label>
+          </div>
+          <div class="segment">
+            <input type="radio" name="length" id="lengthLong" value="long" />
+            <label for="lengthLong"><span class="seg-title">자세히</span><span class="seg-sub">요점 7개 + 섹션</span></label>
+          </div>
+        </div>
+      </fieldset>
+      <!-- 결과를 본 뒤 길이를 바꾸면 나타남 -->
+      <div class="resummarize" id="resummarizeRow" hidden>
+        <button type="button" class="btn btn-primary" id="resummarizeButton">이 길이로 다시 요약</button>
+        <span class="resummarize-cost" id="resummarizeCost"></span>
+      </div>
+      <p class="resummarize resummarize-note" id="resummarizeNote" hidden>최근 요약은 원문을 저장하지 않아 다른 길이로 다시 요약할 수 없어요. 같은 PDF를 다시 올려 주세요.</p>
+    </section>
+
+    <!-- ───── 화면 1: 업로드 (빈 상태·오류) ───── -->
+    <section class="screen active" id="screenUpload" aria-labelledby="uploadHeading">
+      <h2 class="sr-only" id="uploadHeading">PDF 올리기</h2>
+
+      <!-- 오류 상자: 업로드 영역 위 -->
+      <div class="error-box" id="errorBox" role="alert" hidden>
+        <h3 class="error-title" id="errorTitle" tabindex="-1">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>
+          <span id="errorTitleText"></span>
+        </h3>
+        <p class="error-file" id="errorFile" hidden></p>
+        <p class="error-message" id="errorMessage"></p>
+        <p class="error-hint" id="errorHint"></p>
+        <div class="error-actions">
+          <button type="button" class="btn btn-primary" id="retryButton" hidden>다시 요약하기</button>
+          <button type="button" class="btn" id="pickAgainButton" hidden>다른 파일 고르기</button>
+        </div>
+      </div>
+
+      <button type="button" class="dropzone" id="dropZone" aria-labelledby="dropCta dropTitle" aria-describedby="dropHint">
+        <svg class="drop-sheet" width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true">
+          <path d="M13 5h21l11 11v35H13z" fill="#ffffff" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M34 5v11h11" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+          <rect x="17" y="27" width="16" height="9" rx="2" fill="currentColor"/>
+          <text x="25" y="34" text-anchor="middle" font-size="6.5" font-weight="700" fill="#ffffff" font-family="Arial, sans-serif">PDF</text>
+          <path d="M19 42h18M19 46h12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+        </svg>
+        <span class="drop-title" id="dropTitle">PDF를 여기에 끌어다 놓거나 파일을 고르세요</span>
+        <span class="drop-cta" id="dropCta">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg>
+          파일 선택
+        </span>
+      </button>
+      <input type="file" id="fileInput" class="sr-only" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true" />
+      <p class="facts-hint" id="dropHint">
+        <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>10MB 이하, 글자를 선택할 수 있는 PDF</span>
+        <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>한 번에 한 파일</span>
+        <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>파일은 저장하지 않아요</span>
+      </p>
+    </section>
+
+    <!-- ───── 화면 2: 처리 중 ───── -->
+    <section class="screen" id="screenProgress" aria-labelledby="progressTitle">
+      <div class="panel progress-panel">
+        <p class="file-line">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M15 2v5h5"/></svg>
+          <span><span id="progressFile"></span> <span class="file-size" id="progressSize"></span></span>
+        </p>
+        <h2 class="progress-title" id="progressTitle" tabindex="-1">요약하는 중이에요</h2>
+
+        <ol class="steps" id="steps">
+          <li class="step" data-step="1"><span class="step-mark" aria-hidden="true"></span><span class="step-name">업로드</span><span class="step-state"></span></li>
+          <li class="step" data-step="2"><span class="step-mark" aria-hidden="true"></span><span class="step-name">텍스트 추출</span><span class="step-state"></span></li>
+          <li class="step" data-step="3"><span class="step-mark" aria-hidden="true"></span><span class="step-name">요약</span><span class="step-state"></span></li>
+        </ol>
+
+        <dl class="facts" id="extractFacts" hidden></dl>
+        <p class="chunk-notice" id="chunkNotice" hidden></p>
+        <p class="notice" id="unmappedNotice" hidden></p>
+        <p class="notice" id="progressNotice" hidden></p>
+
+        <div class="progress-foot">
+          <span class="elapsed" id="elapsed">경과 0초</span>
+          <button type="button" class="btn" id="cancelButton">취소</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───── 화면 3: 결과 ───── -->
+    <section class="screen" id="screenResult" aria-labelledby="resultTitle">
+      <p class="notice" id="resultNotice" hidden></p>
+      <article class="sheet">
+        <div class="sheet-meta">
+          <p class="file-line">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M15 2v5h5"/></svg>
+            <span id="resultFile"></span>
+          </p>
+          <p class="meta-row" id="resultMeta"></p>
+          <ul class="badges" id="resultBadges" aria-label="안내"></ul>
+        </div>
+
+        <div class="sheet-body">
+          <h2 class="result-title" id="resultTitle" tabindex="-1"></h2>
+          <p class="oneline" id="resultOneLine"></p>
+
+          <section aria-labelledby="pointsTitle">
+            <h3 class="block-title" id="pointsTitle">핵심 요점 <span class="count" id="pointsCount"></span></h3>
+            <ol class="points" id="resultPoints"></ol>
+          </section>
+
+          <section id="sectionsBlock" aria-labelledby="sectionsTitle" hidden>
+            <h3 class="block-title" id="sectionsTitle">섹션별 요약</h3>
+            <div class="sections" id="resultSections"></div>
+          </section>
+
+          <section id="keywordsBlock" aria-labelledby="keywordsTitle" hidden>
+            <h3 class="block-title" id="keywordsTitle">키워드</h3>
+            <ul class="tags" id="resultKeywords"></ul>
+          </section>
+        </div>
+
+        <div class="sheet-actions">
+          <button type="button" class="btn btn-primary" id="copyButton">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h2"/></svg>
+            요약 복사
+          </button>
+          <span class="copy-status" id="copyStatus" role="status" aria-live="polite"></span>
+          <span class="spacer"></span>
+          <button type="button" class="btn" id="newFileButton">다른 파일 요약하기</button>
+        </div>
+      </article>
+
+      <!-- 원문 미리보기: 펼칠 때 처음 그린다 -->
+      <details class="source" id="sourceDetails">
+        <summary>
+          <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+          추출된 원문 보기
+          <span class="source-meta" id="sourceMeta"></span>
+        </summary>
+        <div class="source-text" id="sourceText" tabindex="0" role="region" aria-label="추출된 원문"></div>
+      </details>
+      <p class="source-missing" id="sourceMissing" hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.01"/></svg>
+        원문은 저장하지 않아요. 최근 요약에서는 원문 보기와 다시 요약을 쓸 수 없어요.
+      </p>
+    </section>
+
+    <!-- ───── 최근 요약 (있을 때만) ───── -->
+    <section class="panel" id="recentSection" aria-labelledby="recentTitle" hidden>
+      <div class="recent-head">
+        <h2 id="recentTitle">최근 요약</h2>
+        <button type="button" class="btn btn-quiet" id="clearAllButton">모두 지우기</button>
+      </div>
+      <p class="recent-note">이 브라우저에만 최대 5개 보관해요. 원문은 저장하지 않고, 다시 볼 때 AI를 부르지 않아요.</p>
+      <ul class="recent-list" id="recentList"></ul>
+    </section>
+
+    <footer class="footer">
+      <p>요약은 AI가 만들어 틀릴 수 있어요. 중요한 내용은 원문으로 확인해 주세요.</p>
+      <p id="serverNote"></p>
+    </footer>
+  </main>
+
+  <!-- 모두 지우기 확인 창 -->
+  <dialog class="dialog" id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+    <form method="dialog" class="dialog-body">
+      <h2 class="dialog-title" id="confirmTitle">최근 요약을 모두 지울까요?</h2>
+      <p class="dialog-text" id="confirmText">이 브라우저에 보관한 요약이 모두 사라지고 되돌릴 수 없어요.</p>
+      <div class="dialog-actions">
+        <button type="submit" class="btn" value="cancel" id="cancelClear">그만두기</button>
+        <button type="submit" class="btn btn-danger" value="confirm" id="confirmClear">모두 지우기</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 스크린 리더 알림 (단계 변경·결과 도착·취소) -->
+  <div class="sr-only" id="announcer" aria-live="polite" aria-atomic="true"></div>
+
+  <script>
+    "use strict";
+
+    // ───── 설정 ─────
+    // 파일로 열면(file://) 로컬 서버 주소, 서버에서 열면 같은 출처
+    const API_BASE = location.protocol === "file:" ? "http://127.0.0.1:3000" : "";
+    const MAX_BYTES = 10 * 1024 * 1024;
+    const MB = 1024 * 1024;
+    const EXTRACT_TIMEOUT_MS = 60000;      // 업로드+추출
+    const SUMMARIZE_TIMEOUT_MS = 200000;   // 서버 상한 170초보다 길게
+    const RECENT_KEY = "pdfSummary.recent";
+    const RECENT_MAX = 5;
+    const LENGTH_LABEL = { short: "짧게", medium: "보통", long: "자세히" };
+    const STEP_ANNOUNCE = { 1: "업로드 중이에요.", 2: "텍스트 추출 중이에요.", 3: "요약 중이에요." };
+
+    // 화면 쪽 오류 문구
+    const MSG = {
+      OFFLINE: "서버가 꺼져 있는 것 같아요. 터미널에서 node server.js를 실행한 뒤 다시 시도해 주세요.",
+      TIMEOUT: "응답이 너무 오래 걸려요. 잠시 뒤 다시 시도해 주세요.",
+      BAD: "알 수 없는 응답을 받았어요. 다시 시도해 주세요.",
+    };
+    // 오류 코드 묶음(PRD F-7)
+    const FILE_CODES = ["NO_TEXT", "ENCRYPTED", "BAD_PDF", "NOT_PDF", "TOO_LARGE", "TOO_COMPLEX", "UNSUPPORTED_MEDIA_TYPE", "BAD_REQUEST"];
+    const RETRY_CODES = ["RATE_LIMITED", "UPSTREAM", "NETWORK", "BAD_OUTPUT", "TIMEOUT", "BUSY"];
+    // 긴 문서의 TIMEOUT, 글꼴 문제의 NO_TEXT에만 쓰는 안내
+    const HINT_TIMEOUT_LONG = "위에서 '짧게'를 고른 뒤 '다시 요약하기'를 누르면 더 빨리 끝날 수 있어요.";
+    const HINT_NO_TEXT_FONT = "원본 문서 프로그램에서 PDF로 다시 저장하거나 '인쇄 → PDF로 저장'으로 만든 파일을 올려 주세요.";
+    // 코드별 다음 행동 안내
+    const HINTS = {
+      NO_TEXT: "글자를 선택·복사할 수 있는 다른 PDF를 골라 주세요.",
+      ENCRYPTED: "암호를 푼 PDF를 골라 주세요.",
+      BAD_PDF: "다른 프로그램에서 PDF로 다시 저장한 파일을 골라 주세요.",
+      NOT_PDF: "PDF 파일을 골라 주세요.",
+      TOO_LARGE: "10MB 이하의 파일을 골라 주세요.",
+      TOO_COMPLEX: "쪽수를 줄인 PDF를 골라 주세요.",
+      RATE_LIMITED: "추출한 글은 남아 있어요. 잠시 뒤 '다시 요약하기'를 눌러 주세요.",
+      UPSTREAM: "추출한 글은 남아 있어요. '다시 요약하기'를 눌러 주세요.",
+      NETWORK: "추출한 글은 남아 있어요. '다시 요약하기'를 눌러 주세요.",
+      BAD_OUTPUT: "추출한 글은 남아 있어요. '다시 요약하기'를 눌러 주세요.",
+      TIMEOUT: "추출한 글은 남아 있어요. 잠시 뒤 '다시 요약하기'를 눌러 주세요.",
+      AUTH: "서버의 .env에 있는 OpenRouter 키를 확인한 뒤 서버를 다시 켜 주세요.",
+      BUSY: "잠시 뒤 '다시 시도'를 누르면 같은 파일을 다시 올려요.",
+      DAILY_LIMIT: "오늘은 더 요약할 수 없어요. 아래 최근 요약은 계속 볼 수 있어요.",
+    };
+
+    // ───── 상태 (이 객체 하나에 모은다) ─────
+    const state = {
+      screen: "upload",   // upload | progress | result
+      length: "medium",
+      file: null,         // 지금 처리 중이거나 마지막으로 고른 File (다시 시도용)
+      extract: null,      // 추출 결과 { fileName, pages, pagesWithText, chars, totalChars, truncated, estimatedCalls, text }
+      summary: null,      // 보이는 요약 { result, meta, fromRecent, recentId }
+      error: null,        // { title, message, hint, code, kind, stage }
+      notice: "",         // "한 번에 한 파일만" 같은 안내
+      busy: null,         // 진행 중 작업 { id, kind, controller, step, startedAt, timers, ticker }
+      recent: [],
+      sourceRendered: false,
+    };
+    let jobSeq = 0;
+
+    // ───── 요소 ─────
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      lengthInputs: Array.from(document.querySelectorAll('input[name="length"]')),
+      resummarizeRow: $("resummarizeRow"), resummarizeButton: $("resummarizeButton"),
+      resummarizeCost: $("resummarizeCost"), resummarizeNote: $("resummarizeNote"),
+      screens: { upload: $("screenUpload"), progress: $("screenProgress"), result: $("screenResult") },
+      errorBox: $("errorBox"), errorTitle: $("errorTitle"), errorTitleText: $("errorTitleText"),
+      errorFile: $("errorFile"), errorMessage: $("errorMessage"), errorHint: $("errorHint"),
+      retryButton: $("retryButton"), pickAgainButton: $("pickAgainButton"),
+      dropZone: $("dropZone"), dropTitle: $("dropTitle"), fileInput: $("fileInput"),
+      progressFile: $("progressFile"), progressSize: $("progressSize"), progressTitle: $("progressTitle"),
+      steps: Array.from(document.querySelectorAll("#steps .step")),
+      extractFacts: $("extractFacts"), chunkNotice: $("chunkNotice"), unmappedNotice: $("unmappedNotice"), progressNotice: $("progressNotice"),
+      elapsed: $("elapsed"), cancelButton: $("cancelButton"),
+      resultNotice: $("resultNotice"), resultFile: $("resultFile"), resultMeta: $("resultMeta"), resultBadges: $("resultBadges"),
+      resultTitle: $("resultTitle"), resultOneLine: $("resultOneLine"),
+      pointsCount: $("pointsCount"), resultPoints: $("resultPoints"),
+      sectionsBlock: $("sectionsBlock"), resultSections: $("resultSections"),
+      keywordsBlock: $("keywordsBlock"), resultKeywords: $("resultKeywords"),
+      copyButton: $("copyButton"), copyStatus: $("copyStatus"), newFileButton: $("newFileButton"),
+      sourceDetails: $("sourceDetails"), sourceMeta: $("sourceMeta"), sourceText: $("sourceText"), sourceMissing: $("sourceMissing"),
+      recentSection: $("recentSection"), recentList: $("recentList"), clearAllButton: $("clearAllButton"),
+      dialog: $("confirmDialog"),
+      announcer: $("announcer"), serverNote: $("serverNote"),
+    };
+
+    // ───── 작은 도구 ─────
+    const fmt = (n) => Number(n || 0).toLocaleString("ko-KR");
+    const str = (v) => (typeof v === "string" ? v.trim() : "");
+    const isNum = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+    const codePoints = (s) => Array.from(s).length;
+    const sizeText = (bytes) => (bytes >= MB ? (Math.ceil((bytes / MB) * 10) / 10).toFixed(1) + "MB" : Math.max(1, Math.ceil(bytes / 1024)) + "KB");
+    const displayName = (name) => name || "이름 없는 PDF";
+    // 전체 글자 수: 추정치(하한)면 "n자 이상"
+    const totalText = (m) => fmt(m.totalChars) + "자" + (m.totalCharsIsEstimate ? " 이상" : "");
+    // 긴 파일 이름은 가운데를 말줄임 (앞 24자 + … + 뒤 12자, 코드 포인트 기준)
+    function shortName(name, max = 40) {
+      const cps = Array.from(name || "");
+      return cps.length <= max ? cps.join("") : cps.slice(0, 24).join("") + "…" + cps.slice(-12).join("");
+    }
+    // 읽지 못한 글자 비율: 0 < r < 1 만 의미 있음(그 밖은 0)
+    const ratio = (v) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v < 1 ? v : 0);
+    const unmappedText = (r) => "일부 글자(약 " + Math.max(1, Math.round(r * 100)) + "%)를 읽지 못했어요. 한자·특수 기호가 빠졌을 수 있어요";
+
+    // 스크린 리더 알림 (같은 문장도 다시 읽히게 비웠다가 넣음)
+    let announceTimer = 0;
+    function announce(text) {
+      clearTimeout(announceTimer);
+      els.announcer.textContent = "";
+      announceTimer = setTimeout(() => { els.announcer.textContent = text; }, 60);
+    }
+
+    // 요소를 만들고 글자는 textContent로 넣는다
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    // 작은 아이콘 (고정 SVG 문자열, 외부 값 없음)
+    const ICONS = {
+      info: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.01"/></svg>',
+      warn: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/></svg>',
+      check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
+      file: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M15 2v5h5"/></svg>',
+      close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    };
+    function icon(name) {
+      const span = document.createElement("span");
+      span.innerHTML = ICONS[name];
+      return span.firstChild;
+    }
+
+    // ───── 서버 통신 ─────
+    // 오류 종류: server(서버가 준 code·message) / offline / timeout / bad(형식 다름) / aborted(사용자 취소)
+    class RequestError extends Error {
+      constructor(kind, message, code = "", status = 0, reason = "") {
+        super(message);
+        this.reason = reason;
+        this.kind = kind;
+        this.code = code;
+        this.status = status;
+      }
+    }
+
+    async function api(path, { body, headers, timeoutMs, signal }) {
+      const controller = new AbortController();
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+      const onAbort = () => controller.abort();
+      if (signal) {
+        if (signal.aborted) controller.abort();
+        else signal.addEventListener("abort", onAbort, { once: true });
+      }
+      const abortError = () => (timedOut ? new RequestError("timeout", MSG.TIMEOUT) : new RequestError("aborted", "취소했어요."));
+      try {
+        let res;
+        try {
+          res = await fetch(API_BASE + path, { method: "POST", headers, body, signal: controller.signal });
+        } catch (err) {
+          if (controller.signal.aborted) throw abortError();
+          throw new RequestError("offline", MSG.OFFLINE);
+        }
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (err) {
+          if (controller.signal.aborted) throw abortError();
+          data = null;
+        }
+        if (!res.ok) {
+          const e = data && data.error;
+          if (e && typeof e.message === "string" && e.message.trim()) {
+            throw new RequestError("server", e.message.trim(), typeof e.code === "string" ? e.code : "", res.status, typeof e.reason === "string" ? e.reason : "");
+          }
+          throw new RequestError("bad", MSG.BAD, "", res.status);
+        }
+        if (!data || typeof data !== "object" || Array.isArray(data)) throw new RequestError("bad", MSG.BAD);
+        return data;
+      } finally {
+        clearTimeout(timer);
+        if (signal) signal.removeEventListener("abort", onAbort);
+      }
+    }
+
+    // ───── 응답 정리 (모양이 다르면 null) ─────
+    function normalizeExtract(data, fallbackName) {
+      if (!data || typeof data.text !== "string" || !data.text.trim()) return null;
+      const chars = isNum(data.chars) ? data.chars : codePoints(data.text);
+      const pages = isNum(data.pages) ? data.pages : 0;
+      return {
+        fileName: str(data.fileName) || fallbackName || "",
+        pages,
+        pagesWithText: isNum(data.pagesWithText) ? data.pagesWithText : pages,
+        chars,
+        totalChars: isNum(data.totalChars) ? data.totalChars : chars,
+        truncated: data.truncated === true,
+        estimatedCalls: isNum(data.estimatedCalls) && data.estimatedCalls >= 1 ? data.estimatedCalls : 1,
+        unmappedRatio: ratio(data.unmappedRatio),
+        totalCharsIsEstimate: data.totalCharsIsEstimate === true,
+        text: data.text,
+      };
+    }
+
+    function normalizeResult(data, fallbackLength) {
+      if (!data || typeof data !== "object") return null;
+      const oneLine = str(data.oneLine);
+      const points = Array.isArray(data.points) ? data.points.map(str).filter(Boolean) : [];
+      if (!oneLine || !points.length) return null;
+      const keywords = Array.isArray(data.keywords) ? data.keywords.map(str).filter(Boolean) : [];
+      const sections = Array.isArray(data.sections)
+        ? data.sections
+            .filter((s) => s && typeof s === "object")
+            .map((s) => ({ heading: str(s.heading), summary: str(s.summary) }))
+            .filter((s) => s.heading || s.summary)
+        : [];
+      const length = LENGTH_LABEL[data.length] ? data.length : (LENGTH_LABEL[fallbackLength] ? fallbackLength : "medium");
+      return {
+        title: str(data.title),
+        oneLine,
+        points,
+        keywords,
+        sections,
+        length,
+        sourceLanguage: str(data.sourceLanguage) || "ko",
+        chunks: isNum(data.chunks) ? data.chunks : null,
+        calls: isNum(data.calls) ? data.calls : null,
+        merge: str(data.merge) || "model",
+        model: str(data.model),
+      };
+    }
+
+    // ───── 최근 요약 저장소 ─────
+    function loadRecent() {
+      try {
+        const raw = localStorage.getItem(RECENT_KEY);
+        if (!raw) return [];
+        const list = JSON.parse(raw);
+        if (!Array.isArray(list)) return [];
+        return list.map(sanitizeEntry).filter(Boolean).slice(0, RECENT_MAX);
+      } catch (err) {
+        return [];   // 깨진 값·접근 불가면 빈 목록으로 시작
+      }
+    }
+    function sanitizeEntry(e) {
+      if (!e || typeof e !== "object") return null;
+      const result = normalizeResult(e.result, e.result && e.result.length);
+      const time = new Date(e.createdAt);
+      if (!result || typeof e.id !== "string" || Number.isNaN(time.getTime())) return null;
+      const pages = isNum(e.pages) ? e.pages : 0;
+      const chars = isNum(e.chars) ? e.chars : 0;
+      return {
+        id: e.id,
+        fileName: str(e.fileName),
+        createdAt: time.toISOString(),
+        pages,
+        chars,
+        totalChars: isNum(e.totalChars) ? e.totalChars : chars,
+        truncated: e.truncated === true,
+        pagesWithText: isNum(e.pagesWithText) ? e.pagesWithText : pages,
+        unmappedRatio: ratio(e.unmappedRatio),
+        totalCharsIsEstimate: e.totalCharsIsEstimate === true,
+        result,
+      };
+    }
+    function saveRecent() {
+      try {
+        if (state.recent.length) localStorage.setItem(RECENT_KEY, JSON.stringify(state.recent));
+        else localStorage.removeItem(RECENT_KEY);
+      } catch (err) {
+        // 용량 초과·사생활 모드: 화면은 그대로 둔다
+      }
+    }
+    function addRecent(meta, result) {
+      const entry = {
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+        fileName: meta.fileName,
+        createdAt: new Date().toISOString(),
+        pages: meta.pages,
+        chars: meta.chars,
+        totalChars: meta.totalChars,
+        truncated: meta.truncated,
+        pagesWithText: meta.pagesWithText,
+        unmappedRatio: meta.unmappedRatio,
+        totalCharsIsEstimate: meta.totalCharsIsEstimate,
+        result,
+      };
+      // 다른 탭이 저장한 것을 지우지 않게 저장 직전에 다시 읽는다
+      state.recent = [entry].concat(loadRecent()).slice(0, RECENT_MAX);
+      saveRecent();
+      return entry.id;
+    }
+
+    // ───── 화면 전환 ─────
+    function showScreen(name) {
+      state.screen = name;
+      Object.entries(els.screens).forEach(([key, node]) => node.classList.toggle("active", key === name));
+      renderResummarize();
+      renderRecent();
+    }
+
+    // 처리 중에는 입력을 모두 잠근다
+    function renderLock() {
+      const locked = !!state.busy;
+      els.lengthInputs.forEach((input) => { input.disabled = locked; });
+      els.dropZone.disabled = locked;
+      els.clearAllButton.disabled = locked;
+      els.recentList.querySelectorAll("button").forEach((b) => { b.disabled = locked; });
+    }
+
+    // ───── 길이 선택 ─────
+    function setLength(value) {
+      state.length = LENGTH_LABEL[value] ? value : "medium";
+      els.lengthInputs.forEach((input) => { input.checked = input.value === state.length; });
+      renderResummarize();
+    }
+    function renderResummarize() {
+      const s = state.summary;
+      const onResult = state.screen === "result" && s && !state.busy;
+      const changed = onResult && s.result.length !== state.length;
+      const canRedo = changed && !s.fromRecent && !!state.extract;
+      els.resummarizeRow.hidden = !canRedo;
+      els.resummarizeNote.hidden = !(changed && !canRedo);
+      if (canRedo) els.resummarizeCost.textContent = "AI 호출 최대 " + Math.min(state.extract.estimatedCalls + 1, 4) + "회를 써요";
+    }
+
+    // ───── 오류 상자 ─────
+    function buildError(err, stage) {
+      const code = err.kind === "server" ? err.code : "";
+      let title = stage === "summarize" ? "요약하지 못했어요" : "파일을 읽지 못했어요";
+      let hint = HINTS[code] || "";
+      let retry = false;
+      let pick = false;
+      if (err.kind === "offline" || err.kind === "timeout" || err.kind === "bad") {
+        if (err.kind === "offline") title = "서버에 연결하지 못했어요";
+        retry = true;
+        pick = true;
+      } else if (code === "DAILY_LIMIT") {
+        title = "오늘 쓸 수 있는 AI 요약을 모두 썼어요";
+      } else if (code === "AUTH") {
+        // 키 문제는 파일을 바꿔도 소용없으니 버튼 없이 서버 설정 안내만
+      } else if (code === "TIMEOUT") {
+        retry = true;
+        pick = true;
+        if (state.extract && state.extract.estimatedCalls > 1) hint = HINT_TIMEOUT_LONG;
+      } else if (RETRY_CODES.includes(code)) {
+        retry = true;
+        pick = true;
+      } else {
+        // 파일 문제 코드와 그 밖의 코드(INTERNAL·AUTH 등)는 다른 파일 고르기
+        pick = true;
+        if (!FILE_CODES.includes(code) && !hint) hint = "다른 파일로 시도하거나 잠시 뒤 다시 해 주세요.";
+      }
+      if (code === "NO_TEXT" && err.reason === "FONT") hint = HINT_NO_TEXT_FONT;
+      // 다시 시도할 거리가 없으면 다시 요약 버튼을 숨김
+      if (retry && !(state.extract || state.file)) retry = false;
+      // 파일 문제면 어떤 파일인지 함께 보여 준다
+      const fileName = stage === "extract" && FILE_CODES.includes(code) && state.file ? state.file.name : "";
+      return { title, message: err.message, hint, code, kind: err.kind, stage, retry, pick, fileName };
+    }
+
+    function showError(error) {
+      state.error = error;
+      showScreen("upload");
+      renderError();
+      els.errorTitle.focus();
+      els.errorBox.scrollIntoView({ block: "nearest" });
+    }
+    function clearError() {
+      state.error = null;
+      renderError();
+    }
+    function renderError() {
+      const e = state.error;
+      els.errorBox.hidden = !e;
+      if (!e) return;
+      els.errorTitleText.textContent = e.title;
+      // 서버 꺼짐 안내는 명령어를 code로 보여 준다
+      els.errorMessage.textContent = "";
+      const cmd = "node server.js";
+      if (e.kind === "offline" && e.message.includes(cmd)) {
+        const [before, after] = e.message.split(cmd);
+        els.errorMessage.append(before, el("code", "", cmd), after);
+      } else {
+        els.errorMessage.textContent = e.message;
+      }
+      els.errorFile.textContent = "";
+      els.errorFile.hidden = !e.fileName;
+      if (e.fileName) {
+        els.errorFile.title = e.fileName;
+        els.errorFile.append(icon("file"), el("span", "", "파일: " + shortName(e.fileName)));
+      }
+      els.errorHint.textContent = e.hint || "";
+      els.errorHint.hidden = !e.hint;
+      els.retryButton.hidden = !e.retry;
+      els.retryButton.textContent = state.extract ? "다시 요약하기" : "다시 시도";
+      els.pickAgainButton.hidden = !e.pick;
+    }
+
+    // ───── 안내(여러 파일 등) ─────
+    function renderNotice() {
+      [els.progressNotice, els.resultNotice].forEach((node) => {
+        node.textContent = "";
+        node.hidden = !state.notice;
+        if (state.notice) node.append(icon("info"), el("span", "", state.notice));
+      });
+    }
+
+    // ───── 파일 고르기·검사 ─────
+    function checkFile(file) {
+      const isPdf = /\.pdf$/i.test(file.name || "") || file.type === "application/pdf";
+      if (!isPdf) return "PDF 파일만 올릴 수 있어요.";
+      if (file.size > MAX_BYTES) return "10MB보다 큰 파일은 올릴 수 없어요(지금 " + (Math.ceil((file.size / MB) * 10) / 10).toFixed(1) + "MB).";
+      if (file.size === 0) return "파일이 비어 있어요.";
+      return "";
+    }
+
+    function handleFiles(fileList) {
+      if (state.busy) return;
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+      const file = files[0];
+      state.notice = files.length > 1 ? "한 번에 한 파일만 요약해요. 첫 번째 파일(" + (file.name || "이름 없음") + ")만 올렸어요." : "";
+      const problem = checkFile(file);
+      if (problem) {
+        state.file = null;
+        state.extract = null;
+        showError({
+          title: "올릴 수 없는 파일이에요",
+          message: problem,
+          hint: state.notice || "10MB 이하의 PDF를 골라 주세요.",
+          code: "", kind: "precheck", stage: "precheck", retry: false, pick: true, fileName: file.name || "",
+        });
+        return;
+      }
+      processFile(file);
+    }
+
+    function openPicker() {
+      if (state.busy) return;
+      els.fileInput.value = "";
+      els.fileInput.click();
+    }
+
+    // ───── 진행 작업 시작·끝 ─────
+    function beginJob(kind, step) {
+      const job = {
+        id: ++jobSeq,
+        kind,                       // new | resummarize
+        controller: new AbortController(),
+        step,
+        startedAt: Date.now(),
+        timers: [],
+        ticker: 0,
+        prevSummary: state.summary, // 다시 요약을 취소하면 돌아갈 결과
+      };
+      state.busy = job;
+      renderNotice();
+      showScreen("progress");
+      renderLock();
+      renderProgress();
+      job.ticker = setInterval(renderElapsed, 1000);
+      els.progressTitle.focus();
+      window.scrollTo({ top: 0 });
+      announce(STEP_ANNOUNCE[step]);
+      return job;
+    }
+    function endJob(job) {
+      job.timers.forEach(clearTimeout);
+      clearInterval(job.ticker);
+      if (state.busy === job) state.busy = null;
+      renderLock();
+    }
+    function setStep(job, step) {
+      if (state.busy !== job || job.step >= step) return;
+      job.step = step;
+      renderProgress();
+      announce(STEP_ANNOUNCE[step]);
+    }
+
+    // ───── 처리 중 화면 그리기 ─────
+    function renderElapsed() {
+      const job = state.busy;
+      if (!job) return;
+      const sec = Math.floor((Date.now() - job.startedAt) / 1000);
+      els.elapsed.textContent = "경과 " + (sec >= 60 ? Math.floor(sec / 60) + "분 " + (sec % 60) + "초" : sec + "초");
+    }
+    function renderProgress() {
+      const job = state.busy;
+      if (!job) return;
+      const name = state.extract ? state.extract.fileName : (state.file && state.file.name);
+      els.progressFile.textContent = displayName(name);
+      els.progressSize.textContent = state.file ? "(" + sizeText(state.file.size) + ")" : "";
+      els.progressTitle.textContent = job.kind === "resummarize" ? LENGTH_LABEL[state.length] + " 길이로 다시 요약하는 중이에요" : "요약하는 중이에요";
+
+      // 단계 표시: 숫자·체크 + 글자(색만으로 구분하지 않음)
+      els.steps.forEach((li) => {
+        const n = Number(li.dataset.step);
+        const done = n < job.step;
+        const current = n === job.step;
+        li.classList.toggle("is-done", done);
+        li.classList.toggle("is-current", current);
+        const mark = li.querySelector(".step-mark");
+        mark.textContent = "";
+        if (done) mark.append(icon("check"));
+        else mark.textContent = String(n);
+        li.querySelector(".step-state").textContent = done ? "완료" : current ? "진행 중" : "대기";
+        if (current) li.setAttribute("aria-current", "step");
+        else li.removeAttribute("aria-current");
+      });
+
+      // 추출 결과 요약
+      const x = state.extract;
+      els.extractFacts.hidden = !x;
+      els.extractFacts.textContent = "";
+      if (x) {
+        const facts = [
+          ["쪽수", fmt(x.pages) + "쪽" + (x.pagesWithText < x.pages ? " (글자 있는 쪽 " + fmt(x.pagesWithText) + ")" : "")],
+          ["글자 수", fmt(x.chars) + "자"],
+          ["잘림", x.truncated ? "앞 " + fmt(x.chars) + "자만 (전체 " + totalText(x) + ")" : "없음"],
+          ["예상 AI 호출", x.estimatedCalls + "회"],
+        ];
+        const frag = document.createDocumentFragment();
+        facts.forEach(([k, v]) => {
+          const box = el("div");
+          box.append(el("dt", "", k), el("dd", "", v));
+          frag.append(box);
+        });
+        els.extractFacts.append(frag);
+      }
+      // 읽지 못한 글자 경고 (아이콘 + 글자)
+      els.unmappedNotice.textContent = "";
+      els.unmappedNotice.hidden = !(x && x.unmappedRatio);
+      if (x && x.unmappedRatio) els.unmappedNotice.append(icon("warn"), el("span", "", unmappedText(x.unmappedRatio)));
+      const longDoc = x && job.step === 3 && x.estimatedCalls > 1;
+      els.chunkNotice.hidden = !longDoc;
+      if (longDoc) els.chunkNotice.textContent = "긴 문서라 " + (x.estimatedCalls - 1) + "조각으로 나눠 요약하고 있어요(최대 1분 넘게 걸릴 수 있어요).";
+      renderElapsed();
+    }
+
+    // ───── ① 업로드·추출 → ② 요약 ─────
+    async function processFile(file) {
+      clearError();
+      state.file = file;
+      state.extract = null;
+      state.summary = null;
+      const job = beginJob("new", 1);
+      // 업로드와 추출은 한 요청이라 추정으로 단계를 넘긴다 (1MB 이상은 1초 뒤)
+      job.timers.push(setTimeout(() => setStep(job, 2), file.size >= MB ? 1000 : 400));
+
+      let data;
+      try {
+        data = await api("/api/pdf/extract", {
+          body: file,
+          headers: { "Content-Type": "application/pdf", "X-File-Name": encodeURIComponent(file.name || "") },
+          timeoutMs: EXTRACT_TIMEOUT_MS,
+          signal: job.controller.signal,
+        });
+      } catch (err) {
+        return failJob(job, err, "extract");
+      }
+      if (state.busy !== job) return;   // 취소된 뒤 늦게 온 응답은 버린다
+      const extract = normalizeExtract(data, file.name);
+      if (!extract) return failJob(job, new RequestError("bad", MSG.BAD), "extract");
+      state.extract = extract;
+      await runSummarize(job);
+    }
+
+    // 저장된 추출 텍스트로 요약만 (다시 요약·다시 시도)
+    async function resummarize() {
+      if (state.busy || !state.extract) return;
+      clearError();
+      const job = beginJob("resummarize", 3);
+      await runSummarize(job);
+    }
+
+    async function runSummarize(job) {
+      if (state.busy !== job) return;
+      job.timers.forEach(clearTimeout);
+      if (job.step < 3) {
+        job.step = 3;
+        renderProgress();
+        announce("텍스트를 뽑았어요. " + fmt(state.extract.pages) + "쪽, " + fmt(state.extract.chars) + "자. 요약 중이에요.");
+      }
+      const length = state.length;
+      let data;
+      try {
+        data = await api("/api/pdf/summarize", {
+          body: JSON.stringify({ text: state.extract.text, length }),
+          headers: { "Content-Type": "application/json" },
+          timeoutMs: SUMMARIZE_TIMEOUT_MS,
+          signal: job.controller.signal,
+        });
+      } catch (err) {
+        return failJob(job, err, "summarize");
+      }
+      if (state.busy !== job) return;
+      const result = normalizeResult(data, length);
+      if (!result) return failJob(job, new RequestError("bad", MSG.BAD), "summarize");
+      endJob(job);
+
+      const x = state.extract;
+      const meta = { fileName: x.fileName, pages: x.pages, pagesWithText: x.pagesWithText, chars: x.chars, totalChars: x.totalChars, truncated: x.truncated, unmappedRatio: x.unmappedRatio, totalCharsIsEstimate: x.totalCharsIsEstimate };
+      const recentId = addRecent(meta, result);
+      state.summary = { result, meta, fromRecent: false, recentId };
+      showResult();
+      announce("요약이 끝났어요. " + (result.title || displayName(meta.fileName)));
+    }
+
+    function failJob(job, err, stage) {
+      if (state.busy !== job) return;   // 이미 취소된 작업
+      endJob(job);
+      if (err.kind === "aborted") return;
+      showError(buildError(err, stage));
+    }
+
+    // 취소: 요청을 끊고 처음 상태로 (다시 요약 중이었다면 이전 결과로)
+    function cancelJob() {
+      const job = state.busy;
+      if (!job) return;
+      endJob(job);
+      job.controller.abort();
+      if (job.kind === "resummarize" && job.prevSummary) {
+        state.summary = job.prevSummary;
+        setLength(state.summary.result.length);
+        showResult(false);
+        els.resultTitle.focus();
+      } else {
+        resetToStart();
+      }
+      announce("취소했어요.");
+    }
+
+    // 처음 상태로
+    function resetToStart() {
+      state.file = null;
+      state.extract = null;
+      state.summary = null;
+      state.notice = "";
+      state.sourceRendered = false;
+      els.sourceText.textContent = "";
+      els.fileInput.value = "";
+      clearError();
+      showScreen("upload");
+      els.dropZone.focus();
+    }
+
+    // ───── 결과 화면 ─────
+    function showResult(moveFocus = true) {
+      renderNotice();
+      showScreen("result");
+      renderResult();
+      if (moveFocus) {
+        els.resultTitle.focus({ preventScroll: true });
+        window.scrollTo({ top: 0 });
+      }
+    }
+
+    function renderResult() {
+      const s = state.summary;
+      if (!s) return;
+      const { result: r, meta: m } = s;
+
+      els.resultFile.textContent = displayName(m.fileName);
+
+      // 문서 정보 줄
+      els.resultMeta.textContent = "";
+      const metaItems = [["", fmt(m.pages) + "쪽"], ["글자 ", fmt(m.chars) + "자"], ["길이 ", LENGTH_LABEL[r.length]]];
+      if (r.calls !== null) metaItems.push(["AI 호출 ", r.calls + "회"]);
+      metaItems.forEach(([label, value]) => {
+        const span = el("span", "", label);
+        span.append(el("b", "", value));
+        els.resultMeta.append(span);
+      });
+
+      // 안내 배지 (아이콘 + 글자)
+      const badges = [];
+      if (r.sourceLanguage === "en") badges.push(["info", "영어 문서를 한국어로 요약했어요"]);
+      else if (r.sourceLanguage !== "ko") badges.push(["info", "외국어 문서를 한국어로 요약했어요"]);
+      if (m.truncated) badges.push(["warn", "문서가 길어 앞 60,000자(전체 " + totalText(m) + ")만 요약했어요"]);
+      if (m.pagesWithText < m.pages) badges.push(["warn", "글자가 없는 쪽 " + fmt(m.pages - m.pagesWithText) + "개는 건너뛰었어요(스캔 이미지일 수 있어요)"]);
+      if (m.unmappedRatio) badges.push(["warn", unmappedText(m.unmappedRatio)]);
+      if (r.merge === "local") badges.push(["info", "조각 요약을 그대로 모았어요"]);
+      if (r.model === "fake") badges.push(["warn", "가짜 AI 모드(시험용) 결과예요"]);
+      els.resultBadges.textContent = "";
+      els.resultBadges.hidden = !badges.length;
+      badges.forEach(([kind, text]) => {
+        const li = el("li", "badge" + (kind === "warn" ? " is-warn" : ""));
+        li.append(icon(kind), el("span", "", text));
+        els.resultBadges.append(li);
+      });
+
+      // 본문
+      els.resultTitle.textContent = r.title || displayName(m.fileName);
+      els.resultOneLine.textContent = r.oneLine;
+      els.pointsCount.textContent = r.points.length + "개";
+      const pts = document.createDocumentFragment();
+      r.points.forEach((p) => pts.append(el("li", "", p)));
+      els.resultPoints.textContent = "";
+      els.resultPoints.append(pts);
+
+      els.sectionsBlock.hidden = !r.sections.length;
+      els.resultSections.textContent = "";
+      r.sections.forEach((sec) => {
+        const box = el("div", "sec");
+        if (sec.heading) box.append(el("h4", "", sec.heading));
+        if (sec.summary) box.append(el("p", "", sec.summary));
+        els.resultSections.append(box);
+      });
+
+      els.keywordsBlock.hidden = !r.keywords.length;
+      els.resultKeywords.textContent = "";
+      r.keywords.forEach((k) => els.resultKeywords.append(el("li", "", k)));
+
+      // 복사 상태 초기화
+      clearTimeout(copyTimer);
+      els.copyStatus.textContent = "";
+
+      // 원문 미리보기: 최근 요약이면 원문 없음
+      const hasSource = !s.fromRecent && !!state.extract;
+      els.sourceDetails.hidden = !hasSource;
+      els.sourceMissing.hidden = hasSource;
+      els.sourceDetails.open = false;
+      els.sourceText.textContent = "";
+      state.sourceRendered = false;
+      if (hasSource) els.sourceMeta.textContent = fmt(state.extract.chars) + "자" + (state.extract.truncated ? " (앞부분)" : "");
+      renderResummarize();
+    }
+
+    // 원문은 펼칠 때 처음 그린다(큰 텍스트로 첫 화면이 느려지지 않게)
+    function onSourceToggle() {
+      if (els.sourceDetails.open && !state.sourceRendered && state.extract) {
+        els.sourceText.textContent = state.extract.text;
+        state.sourceRendered = true;
+      }
+    }
+
+    // ───── 복사 ─────
+    function buildCopyText() {
+      const { result: r, meta: m } = state.summary;
+      const lines = [r.title || displayName(m.fileName), "한 줄 요약: " + r.oneLine, "핵심 요점"];
+      r.points.forEach((p, i) => lines.push(i + 1 + ". " + p));
+      if (r.sections.length) {
+        lines.push("섹션별 요약");
+        r.sections.forEach((s) => lines.push("[" + s.heading + "] " + s.summary));
+      }
+      if (r.keywords.length) lines.push("키워드: " + r.keywords.join(", "));
+      return lines.join("\n");
+    }
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "0";
+      ta.style.left = "-9999px";
+      document.body.append(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+      ta.remove();
+      return ok;
+    }
+    let copyTimer = 0;
+    async function copySummary() {
+      if (!state.summary) return;
+      const text = buildCopyText();
+      let ok = false;
+      if (navigator.clipboard && window.isSecureContext) {
+        try { await navigator.clipboard.writeText(text); ok = true; } catch (err) { ok = false; }
+      }
+      if (!ok) ok = fallbackCopy(text);
+      els.copyButton.focus();
+      clearTimeout(copyTimer);
+      els.copyStatus.textContent = "";
+      els.copyStatus.classList.toggle("is-fail", !ok);
+      if (ok) {
+        els.copyStatus.append(icon("check"), el("span", "", "복사했어요"));
+        copyTimer = setTimeout(() => { els.copyStatus.textContent = ""; }, 2000);
+      } else {
+        els.copyStatus.textContent = "복사하지 못했어요. 직접 선택해 복사해 주세요.";
+      }
+    }
+
+    // ───── 최근 요약 목록 ─────
+    function formatWhen(iso) {
+      const d = new Date(iso);
+      const now = new Date();
+      const opts = { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" };
+      if (d.getFullYear() !== now.getFullYear()) opts.year = "numeric";
+      return d.toLocaleString("ko-KR", opts);
+    }
+    function renderRecent() {
+      // 목록이 없으면 영역을 숨긴다
+      els.recentSection.hidden = !state.recent.length;
+      const viewing = state.screen === "result" && state.summary ? state.summary.recentId : null;
+      const frag = document.createDocumentFragment();
+      state.recent.forEach((e) => {
+        const title = e.result.title || displayName(e.fileName);
+        const li = el("li", "recent-item");
+        const open = el("button", "recent-open");
+        open.type = "button";
+        open.dataset.id = e.id;
+        open.dataset.action = "open";
+        const t = el("span", "recent-title", title);
+        if (e.id === viewing) {
+          open.setAttribute("aria-current", "true");
+          t.append(el("span", "recent-current", "보는 중"));
+        }
+        const metaParts = [formatWhen(e.createdAt), LENGTH_LABEL[e.result.length]];
+        if (e.pages) metaParts.push(fmt(e.pages) + "쪽");
+        if (e.result.title && e.fileName) metaParts.push(e.fileName);
+        open.append(t, el("span", "recent-meta", metaParts.join(" · ")));
+        const del = el("button", "recent-delete");
+        del.type = "button";
+        del.dataset.id = e.id;
+        del.dataset.action = "delete";
+        del.setAttribute("aria-label", "‘" + title + "’ 요약 삭제");
+        del.append(icon("close"));
+        li.append(open, del);
+        frag.append(li);
+      });
+      els.recentList.textContent = "";
+      els.recentList.append(frag);
+      renderLock();
+    }
+
+    function openRecent(id) {
+      if (state.busy) return;
+      const entry = state.recent.find((e) => e.id === id);
+      if (!entry) return;
+      clearError();
+      state.notice = "";
+      state.summary = {
+        result: entry.result,
+        meta: { fileName: entry.fileName, pages: entry.pages, pagesWithText: entry.pagesWithText, chars: entry.chars, totalChars: entry.totalChars, truncated: entry.truncated, unmappedRatio: entry.unmappedRatio, totalCharsIsEstimate: entry.totalCharsIsEstimate },
+        fromRecent: true,
+        recentId: entry.id,
+      };
+      setLength(entry.result.length);
+      showResult();
+      announce("최근 요약을 열었어요. " + (entry.result.title || displayName(entry.fileName)));
+    }
+
+    function deleteRecent(id) {
+      if (state.busy) return;
+      const shownIndex = state.recent.findIndex((e) => e.id === id);
+      state.recent = loadRecent();   // 다른 탭 변경을 반영한 뒤 지운다
+      const index = state.recent.findIndex((e) => e.id === id);
+      if (index >= 0) {
+        state.recent.splice(index, 1);
+        saveRecent();
+      }
+      const s = state.summary;
+      const viewing = state.screen === "result" && s && s.recentId === id;
+      if (viewing && s.fromRecent) {
+        // 보고 있던 최근 요약을 지우면 처음 화면으로
+        resetToStart();
+        announce("요약을 지웠어요.");
+        return;
+      }
+      if (viewing) s.recentId = null;   // 방금 만든 결과는 화면에 남기고 '보는 중' 표시만 뗀다
+      renderRecent();
+      announce("요약을 지웠어요.");
+      // 포커스를 다음(없으면 앞) 항목으로, 목록이 비면 주 화면으로
+      const buttons = els.recentList.querySelectorAll(".recent-delete");
+      if (buttons.length) buttons[Math.min(Math.max(shownIndex, 0), buttons.length - 1)].focus();
+      else focusMain();
+    }
+
+    function focusMain() {
+      if (state.screen === "result") els.resultTitle.focus();
+      else els.dropZone.focus();
+    }
+
+    // 모두 지우기 (확인 창)
+    function askClearAll() {
+      state.recent = loadRecent();
+      renderRecent();
+      if (state.busy || !state.recent.length) return;
+      els.dialog.returnValue = "";
+      els.dialog.showModal();
+      $("cancelClear").focus();
+    }
+    function onDialogClose() {
+      if (els.dialog.returnValue === "confirm") {
+        state.recent = [];
+        saveRecent();
+        renderRecent();
+        announce("최근 요약을 모두 지웠어요.");
+        focusMain();
+      } else if (!els.recentSection.hidden) {
+        els.clearAllButton.focus();
+      }
+    }
+
+    // ───── 끌어다 놓기 ─────
+    const hasFiles = (e) => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files"));
+    let pageDragDepth = 0;
+    let zoneDragDepth = 0;
+    function setZoneOver(on) {
+      els.dropZone.classList.toggle("is-over", on);
+      els.dropTitle.textContent = on ? "여기에 놓으면 요약을 시작해요" : "PDF를 여기에 끌어다 놓거나 파일을 고르세요";
+    }
+    function resetDrag() {
+      pageDragDepth = 0;
+      zoneDragDepth = 0;
+      document.body.classList.remove("page-dragging");
+      setZoneOver(false);
+    }
+    // 영역 밖에 떨어뜨려도 브라우저가 PDF를 열지 않게 기본 동작을 막는다
+    document.addEventListener("dragenter", (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      pageDragDepth++;
+      if (state.screen === "upload" && !state.busy) document.body.classList.add("page-dragging");
+    });
+    document.addEventListener("dragleave", (e) => {
+      if (!hasFiles(e)) return;
+      pageDragDepth = Math.max(0, pageDragDepth - 1);
+      if (pageDragDepth === 0) resetDrag();
+    });
+    document.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      if (e.dataTransfer) {
+        const inZone = els.dropZone.contains(e.target) && state.screen === "upload" && !state.busy;
+        e.dataTransfer.dropEffect = inZone ? "copy" : "none";
+      }
+    });
+    document.addEventListener("drop", (e) => {
+      e.preventDefault();
+      resetDrag();
+    });
+    window.addEventListener("dragend", resetDrag);
+
+    els.dropZone.addEventListener("dragenter", (e) => {
+      if (!hasFiles(e) || state.busy) return;
+      zoneDragDepth++;
+      setZoneOver(true);
+    });
+    els.dropZone.addEventListener("dragleave", (e) => {
+      if (!hasFiles(e)) return;
+      zoneDragDepth = Math.max(0, zoneDragDepth - 1);
+      if (zoneDragDepth === 0) setZoneOver(false);
+    });
+    els.dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      resetDrag();
+      if (state.busy || !e.dataTransfer) return;
+      handleFiles(e.dataTransfer.files);
+    });
+
+    // ───── 이벤트 연결 ─────
+    els.dropZone.addEventListener("click", openPicker);
+    els.fileInput.addEventListener("change", () => {
+      const files = els.fileInput.files;
+      handleFiles(files);
+      els.fileInput.value = "";   // 같은 파일을 다시 골라도 change가 나게
+    });
+    els.lengthInputs.forEach((input) => input.addEventListener("change", () => { if (input.checked) setLength(input.value); }));
+    els.resummarizeButton.addEventListener("click", resummarize);
+    els.cancelButton.addEventListener("click", cancelJob);
+    els.retryButton.addEventListener("click", () => {
+      if (state.extract) resummarize();
+      else if (state.file) processFile(state.file);
+    });
+    els.pickAgainButton.addEventListener("click", () => {
+      state.file = null;
+      state.extract = null;
+      clearError();
+      els.dropZone.focus();
+      openPicker();
+    });
+    els.newFileButton.addEventListener("click", resetToStart);
+    els.copyButton.addEventListener("click", copySummary);
+    els.sourceDetails.addEventListener("toggle", onSourceToggle);
+    els.recentList.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn || btn.disabled) return;
+      if (btn.dataset.action === "open") openRecent(btn.dataset.id);
+      else deleteRecent(btn.dataset.id);
+    });
+    els.clearAllButton.addEventListener("click", askClearAll);
+    els.dialog.addEventListener("close", onDialogClose);
+    // 다른 탭에서 최근 요약이 바뀌면 목록을 다시 그린다(포커스는 같은 항목·버튼에 되돌림)
+    window.addEventListener("storage", (e) => {
+      if (e.key !== RECENT_KEY && e.key !== null) return;
+      const a = document.activeElement;
+      const keep = a && els.recentList.contains(a) ? { id: a.dataset.id, action: a.dataset.action } : null;
+      state.recent = loadRecent();
+      const s = state.summary;
+      if (s && s.recentId && !state.recent.some((x) => x.id === s.recentId)) s.recentId = null;
+      renderRecent();
+      if (keep) {
+        const again = els.recentList.querySelector('button[data-id="' + CSS.escape(keep.id) + '"][data-action="' + keep.action + '"]');
+        if (again) again.focus();
+        else if (!els.recentSection.hidden) els.clearAllButton.focus();
+        else focusMain();
+      }
+    });
+
+    // ───── 시작 ─────
+    state.recent = loadRecent();
+    setLength("medium");
+    els.serverNote.textContent = location.protocol === "file:"
+      ? "파일로 열었어요. 이 컴퓨터의 서버(http://127.0.0.1:3000)에 연결해요."
+      : "파일은 이 컴퓨터의 서버에서만 처리하고 저장하지 않아요.";
+    showScreen("upload");
+  </script>
+</body>
+</html>

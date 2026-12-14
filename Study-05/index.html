@@ -1,0 +1,1537 @@
+<!DOCTYPE html>
+<!-- 작성: 2026-12-15 03:35 / 수정: 2026-12-15 04:06 (글자 수를 코드 포인트로 세기, 날짜 순서, 로딩 알림 한 번만, 오류·요청 중 지난 답장 숨김, 마지막 답장 새로고침 후 복원), 2026-12-15 04:14 (여러 코드 포인트 이모지가 반쪽으로 잘리지 않게 글자 경계에서 자르기) -->
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <meta name="description" content="오늘 있었던 일을 한 줄로 쓰면 AI가 감정을 읽고 다정한 답장을 건네는 일기장" />
+  <title>공감 다이어리</title>
+  <!-- 파비콘을 문서 안에 넣어 서버에 /favicon.ico 요청(404)이 가지 않게 한다 -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='8' y='6' width='48' height='52' rx='10' fill='%23f3d3b8'/%3E%3Crect x='14' y='6' width='4' height='52' fill='%23d9906a'/%3E%3Cpath d='M32 44s-10-6-10-13a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 7-10 13-10 13z' fill='%239c5a33'/%3E%3C/svg%3E" />
+  <style>
+    /* ───── 디자인 값 (색·간격·글꼴) ───── */
+    :root {
+      /* 종이·잉크 */
+      --paper: #f6eee0;
+      --page: #fffaf2;
+      --page-edge: #eadbc4;
+      --ink: #3b2c20;
+      --ink-soft: #66513f;
+      --line: rgba(166, 124, 88, 0.2);
+      --margin-line: #eeb79a;
+
+      /* 갈색·살구색 */
+      --brown: #9a5732;
+      --brown-deep: #7c4224;
+      --apricot: #f4c7a6;
+      --apricot-soft: #fbe6d4;
+      --tape: rgba(240, 180, 140, 0.55);
+
+      /* 상태 색 */
+      --error-ink: #9b2f22;
+      --error-bg: #fdeee9;
+      --error-line: #e8a798;
+      --notice-bg: #f8f0dc;
+      --crisis-bg: #fff4dc;
+      --crisis-line: #e7b75c;
+
+      /* 감정 기본값(평온) — 항목의 data-emotion으로 바뀐다 */
+      --emo: #9cc5a1;
+      --emo-soft: #eaf4ea;
+
+      /* 글꼴: 제목·일기 글은 명조, 나머지는 고딕 (모두 시스템 글꼴) */
+      --font-serif: "Nanum Myeongjo", "NanumMyeongjo", "AppleMyungjo", "Batang", "바탕", "Noto Serif KR", "Noto Serif CJK KR", serif;
+      --font-sans: "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", "맑은 고딕", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
+
+      /* 모서리·그림자·간격 */
+      --radius-lg: 22px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --shadow-page: 0 1px 0 #fff inset, 0 18px 40px -24px rgba(91, 58, 30, 0.45), 0 2px 6px rgba(91, 58, 30, 0.08);
+      --gap: 16px;
+    }
+
+    /* 감정별 은은한 색 (띠·배경) */
+    [data-emotion="joy"]       { --emo: #eab73e; --emo-soft: #fdf3d6; }
+    [data-emotion="flutter"]   { --emo: #ec93a8; --emo-soft: #fde9ee; }
+    [data-emotion="calm"]      { --emo: #8fbd96; --emo-soft: #e9f3e8; }
+    [data-emotion="gratitude"] { --emo: #e39b5b; --emo-soft: #fcebd9; }
+    [data-emotion="pride"]     { --emo: #b59bd6; --emo-soft: #f1eafa; }
+    [data-emotion="sad"]       { --emo: #86aedb; --emo-soft: #e7f0fa; }
+    [data-emotion="anxious"]   { --emo: #c4ad5e; --emo-soft: #f6f1dc; }
+    [data-emotion="angry"]     { --emo: #df7558; --emo-soft: #fbe5de; }
+    [data-emotion="tired"]     { --emo: #ad9f90; --emo-soft: #f1ece6; }
+    [data-emotion="lonely"]    { --emo: #95a1cb; --emo-soft: #eceffa; }
+
+    /* ───── 기본 ───── */
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html { -webkit-text-size-adjust: 100%; }
+
+    /* 종이 결: 문서 안 SVG 잡음 + 따뜻한 빛 번짐 */
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.65;
+      color: var(--ink);
+      background-color: var(--paper);
+      background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.3 0 0 0 0 0.15 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+        radial-gradient(ellipse at 15% 0%, rgba(250, 214, 180, 0.55), transparent 55%),
+        radial-gradient(ellipse at 100% 100%, rgba(236, 200, 160, 0.35), transparent 50%);
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3 { margin: 0; font-weight: 700; line-height: 1.3; }
+    p { margin: 0; }
+    button, input { font: inherit; color: inherit; }
+
+    /* 키보드 포커스 표시 */
+    :focus-visible {
+      outline: 3px solid var(--brown);
+      outline-offset: 3px;
+      border-radius: 6px;
+    }
+
+    /* 화면에는 숨기고 화면 읽기 프로그램에만 읽힘 */
+    .sr-only {
+      position: absolute !important;
+      width: 1px; height: 1px;
+      margin: -1px; padding: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* 본문으로 건너뛰기 링크 */
+    .skip-link {
+      position: absolute;
+      left: 12px; top: -60px;
+      padding: 10px 16px;
+      background: var(--ink);
+      color: #fff;
+      border-radius: var(--radius-sm);
+      z-index: 10;
+      text-decoration: none;
+    }
+    .skip-link:focus { top: 12px; }
+
+    /* ───── 책 펼침 레이아웃 (모바일: 한 쪽씩 세로로) ───── */
+    .book {
+      width: 100%;
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 20px 14px 40px;
+      display: grid;
+      gap: 20px;
+    }
+
+    .page {
+      position: relative;
+      min-width: 0;
+      background: var(--page);
+      border: 1px solid var(--page-edge);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-page);
+      padding: 22px 18px 26px;
+    }
+
+    /* ───── 머리말: 날짜와 제목 ───── */
+    .masthead { margin-bottom: 18px; }
+
+    .today {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 4px 12px 4px 10px;
+      border: 1.5px dashed var(--margin-line);
+      border-radius: 999px;
+      color: var(--brown-deep);
+      font-size: 0.9375rem;
+      letter-spacing: 0.02em;
+      background: var(--apricot-soft);
+    }
+    .today-year { color: var(--ink-soft); font-size: 0.875rem; }
+
+    .title {
+      margin-top: 12px;
+      font-family: var(--font-serif);
+      font-size: clamp(1.75rem, 6vw, 2.25rem);
+      letter-spacing: -0.01em;
+      color: var(--ink);
+    }
+    /* 제목 아래 붓으로 그은 듯한 살구색 밑줄 */
+    .title span {
+      background: linear-gradient(transparent 62%, var(--apricot) 62%, var(--apricot) 90%, transparent 90%);
+      padding: 0 2px;
+    }
+
+    .tagline { margin-top: 6px; color: var(--ink-soft); font-size: 1rem; }
+
+    /* ───── 쓰기 칸: 줄 노트 ───── */
+    .write {
+      position: relative;
+      margin-top: 4px;
+      padding: 18px 16px 16px 30px;
+      border-radius: var(--radius-md);
+      background-color: #fffdf8;
+      background-image:
+        linear-gradient(90deg, transparent 18px, var(--margin-line) 18px, var(--margin-line) 19.5px, transparent 19.5px),
+        repeating-linear-gradient(180deg, transparent 0 31px, var(--line) 31px 32px);
+      border: 1px solid var(--page-edge);
+    }
+
+    .write-label {
+      display: block;
+      font-family: var(--font-serif);
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 10px;
+    }
+
+    .write-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .write-input {
+      flex: 1 1 220px;
+      min-width: 0;
+      min-height: 52px;
+      padding: 12px 14px;
+      font-family: var(--font-serif);
+      font-size: 1.0625rem; /* 16px 이상: 모바일 확대 방지 */
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.85);
+      border: 1.5px solid #d9c3a8;
+      border-radius: var(--radius-sm);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .write-input::placeholder { color: #7d6855; }
+    .write-input:focus { border-color: var(--brown); box-shadow: 0 0 0 4px rgba(244, 199, 166, 0.55); outline: none; }
+    .write-input:focus-visible { outline: none; }
+    .write-input[readonly] { background: #f7efe4; color: var(--ink-soft); }
+
+    /* 모바일에서 줄이 바뀌면 버튼이 한 줄을 다 채운다 */
+    .send-button {
+      flex: 1 0 132px;
+      min-height: 52px;
+      min-width: 132px;
+      padding: 0 20px;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: var(--brown);
+      color: #fff;
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      box-shadow: 0 3px 0 var(--brown-deep);
+      transition: background 0.15s, transform 0.1s, box-shadow 0.1s;
+    }
+    .send-button:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--brown-deep); }
+    .send-button:active:not(:disabled):not([aria-disabled="true"]) { transform: translateY(2px); box-shadow: 0 1px 0 var(--brown-deep); }
+    .send-button:disabled {
+      background: #d8c6b4;
+      color: #5c4a3a;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+    .send-button[aria-disabled="true"] { background: #93603f; box-shadow: none; cursor: progress; }
+
+    .write-meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 8px;
+      font-size: 0.875rem;
+      color: var(--ink-soft);
+    }
+    .counter.is-low { color: var(--error-ink); font-weight: 700; }
+
+    /* ───── 기다리는 중 ───── */
+    .loading {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--apricot-soft);
+      color: var(--brown-deep);
+      font-family: var(--font-serif);
+      font-size: 1rem;
+    }
+    .loading[hidden] { display: none; }
+    .ink-dots { display: inline-flex; gap: 5px; flex: 0 0 auto; }
+    .ink-dots i {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--brown);
+      animation: ink 1.2s ease-in-out infinite;
+    }
+    .ink-dots i:nth-child(2) { animation-delay: 0.15s; }
+    .ink-dots i:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes ink {
+      0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+      40% { transform: scale(1); opacity: 1; }
+    }
+
+    /* ───── 안내·오류 ───── */
+    .alert {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--error-line);
+      background: var(--error-bg);
+      color: var(--error-ink);
+      font-size: 1rem;
+    }
+    .alert:empty { display: none; }
+    .alert-icon { flex: 0 0 auto; font-weight: 700; }
+    .alert-text { min-width: 0; overflow-wrap: anywhere; }
+    .alert code, .notice code {
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 0.9375em;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.8);
+      border: 1px solid var(--error-line);
+      white-space: nowrap;
+    }
+
+    .notice {
+      margin-top: 14px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--notice-bg);
+      color: var(--ink-soft);
+      font-size: 0.9375rem;
+    }
+    .notice:empty { display: none; }
+
+    /* ───── 답장 카드: 편지지 + 마스킹 테이프 + 우표 ───── */
+    .reply {
+      position: relative;
+      margin-top: 26px;
+      padding: 26px 18px 20px 22px;
+      border-radius: var(--radius-md);
+      background:
+        linear-gradient(90deg, var(--emo) 0 6px, transparent 6px),
+        linear-gradient(180deg, var(--emo-soft), #fffdf8 70%);
+      border: 1px solid var(--page-edge);
+      box-shadow: 0 14px 30px -20px rgba(91, 58, 30, 0.55);
+    }
+    .reply[hidden] { display: none; }
+    .reply.is-new { animation: arrive 0.45s ease-out; }
+    @keyframes arrive {
+      from { opacity: 0; transform: translateY(10px) rotate(-0.4deg); }
+      to { opacity: 1; transform: none; }
+    }
+    /* 위쪽 마스킹 테이프 */
+    .reply::before {
+      content: "";
+      position: absolute;
+      top: -11px; left: 50%;
+      width: 96px; height: 22px;
+      transform: translateX(-50%) rotate(-3deg);
+      background: var(--tape);
+      border-left: 2px dotted rgba(255, 255, 255, 0.6);
+      border-right: 2px dotted rgba(255, 255, 255, 0.6);
+    }
+
+    .reply-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .reply-title {
+      font-family: var(--font-serif);
+      font-size: 1.25rem;
+      color: var(--brown-deep);
+    }
+    .reply-title:focus { outline: none; }
+    .reply-title:focus-visible { outline: 3px solid var(--brown); }
+
+    /* 우표 모양 이모지 */
+    .stamp {
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      width: 58px; height: 64px;
+      font-size: 2rem;
+      line-height: 1;
+      background: #fff;
+      border-radius: 4px;
+      box-shadow: 0 0 0 4px #fff, 0 0 0 5px var(--emo), 0 6px 14px -6px rgba(91, 58, 30, 0.5);
+      transform: rotate(4deg);
+      margin: 4px 4px 0 0;
+    }
+
+    .reply-quote {
+      margin-top: 12px;
+      padding-left: 12px;
+      border-left: 3px solid var(--apricot);
+      font-family: var(--font-serif);
+      font-size: 1.0625rem;
+      color: var(--ink-soft);
+      overflow-wrap: anywhere;
+    }
+
+    .reply-message {
+      margin-top: 14px;
+      font-size: 1.0625rem;
+      line-height: 1.8;
+      overflow-wrap: anywhere;
+    }
+    .reply-sign {
+      margin-top: 10px;
+      text-align: right;
+      font-family: var(--font-serif);
+      color: var(--ink-soft);
+      font-size: 0.9375rem;
+    }
+
+    /* ───── 감정 표시(배지·강도·키워드) — 답장 카드와 목록이 함께 씀 ───── */
+    .mood {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      margin-top: 12px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 12px 3px 8px;
+      border-radius: 999px;
+      background: var(--emo-soft);
+      border: 1.5px solid var(--emo);
+      font-weight: 700;
+      font-size: 0.9375rem;
+      color: var(--ink);
+    }
+    .badge-emoji { font-size: 1.125rem; line-height: 1; }
+
+    .intensity {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.875rem;
+      color: var(--ink-soft);
+    }
+    .dots { display: inline-flex; gap: 3px; }
+    .dots i {
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      border: 1.5px solid var(--emo);
+      background: transparent;
+    }
+    .dots i.on { background: var(--emo); }
+
+    .keywords {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 10px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .keywords li {
+      padding: 2px 10px;
+      border-radius: 8px;
+      background: #f3e7d7;
+      color: var(--ink-soft);
+      font-size: 0.875rem;
+      overflow-wrap: anywhere;
+    }
+    .keywords li::before { content: "#" / ""; opacity: 0.7; }
+
+    /* ───── 위기 안내 ───── */
+    .crisis {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--crisis-bg);
+      border: 1.5px solid var(--crisis-line);
+      color: var(--ink);
+      font-size: 1rem;
+      line-height: 1.7;
+    }
+    .crisis-icon { flex: 0 0 auto; font-size: 1.25rem; line-height: 1.4; }
+    .crisis a {
+      color: var(--brown-deep);
+      font-weight: 700;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 3px;
+      white-space: nowrap;
+    }
+
+    /* ───── 지난 일기 목록 ───── */
+    .list-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+    .list-title {
+      font-family: var(--font-serif);
+      font-size: 1.5rem;
+    }
+    .list-title:focus { outline: none; }
+    .list-count { color: var(--ink-soft); font-size: 0.9375rem; }
+
+    .day { margin-top: 22px; }
+    .day-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-serif);
+      font-size: 1.0625rem;
+      color: var(--brown-deep);
+    }
+    /* 날짜 옆 점선 */
+    .day-title::after {
+      content: "";
+      flex: 1;
+      border-top: 1.5px dashed var(--page-edge);
+    }
+    .day-tag {
+      font-family: var(--font-sans);
+      font-size: 0.8125rem;
+      font-weight: 700;
+      padding: 1px 8px;
+      border-radius: 999px;
+      background: var(--apricot-soft);
+      color: var(--brown-deep);
+    }
+
+    .entries { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+
+    .entry {
+      position: relative;
+      padding: 12px 12px 14px 20px;
+      border-radius: var(--radius-md);
+      background: #fffdf9;
+      border: 1px solid var(--page-edge);
+      overflow: hidden;
+    }
+    /* 감정 색 띠 */
+    .entry::before {
+      content: "";
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 6px;
+      background: var(--emo);
+    }
+    .entry.is-latest { border-color: var(--apricot); box-shadow: 0 0 0 3px var(--apricot-soft); }
+
+    .entry-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .entry-time { color: var(--ink-soft); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+
+    .delete-button {
+      flex: 0 0 auto;
+      min-width: 44px;
+      min-height: 44px;
+      margin: -6px -4px -6px 0;
+      padding: 0 12px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--ink-soft);
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+    .delete-button:hover { background: var(--error-bg); color: var(--error-ink); border-color: var(--error-line); }
+
+    .entry-text {
+      margin-top: 4px;
+      font-family: var(--font-serif);
+      font-size: 1.0625rem;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+    }
+    .entry .mood { margin-top: 8px; }
+
+    .entry-reply {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--emo-soft);
+      font-size: 1rem;
+      line-height: 1.7;
+      overflow-wrap: anywhere;
+    }
+    .entry-reply-label {
+      display: block;
+      font-size: 0.8125rem;
+      font-weight: 700;
+      color: var(--ink-soft);
+      margin-bottom: 2px;
+    }
+
+    /* ───── 빈 상태 ───── */
+    .empty {
+      margin-top: 18px;
+      padding: 32px 18px;
+      text-align: center;
+      border: 2px dashed var(--page-edge);
+      border-radius: var(--radius-md);
+      color: var(--ink-soft);
+    }
+    .empty[hidden] { display: none; }
+    .empty-art { font-size: 2.5rem; line-height: 1; }
+    .empty-title {
+      margin-top: 10px;
+      font-family: var(--font-serif);
+      font-size: 1.25rem;
+      color: var(--ink);
+    }
+    .empty-text { margin-top: 6px; }
+
+    .footnote {
+      margin-top: 24px;
+      font-size: 0.875rem;
+      color: var(--ink-soft);
+      text-align: center;
+    }
+
+    /* ───── 삭제 확인 창 ───── */
+    .dialog {
+      width: min(92vw, 400px);
+      padding: 0;
+      border: 1px solid var(--page-edge);
+      border-radius: var(--radius-lg);
+      background: var(--page);
+      color: var(--ink);
+      box-shadow: 0 30px 60px -20px rgba(59, 44, 32, 0.6);
+    }
+    .dialog::backdrop { background: rgba(59, 44, 32, 0.45); }
+    .dialog-body { padding: 24px 22px 20px; }
+    .dialog-title { font-family: var(--font-serif); font-size: 1.25rem; }
+    .dialog-quote {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-left: 3px solid var(--apricot);
+      background: #fbf3e7;
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      font-family: var(--font-serif);
+      overflow-wrap: anywhere;
+    }
+    .dialog-text { margin-top: 10px; color: var(--ink-soft); font-size: 0.9375rem; }
+    .dialog-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 20px;
+    }
+    .dialog-actions button {
+      min-height: 46px;
+      min-width: 96px;
+      padding: 0 18px;
+      border-radius: var(--radius-sm);
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .button-quiet { border: 1.5px solid #cdb79c; background: #fff; color: var(--ink); }
+    .button-quiet:hover { background: #f7efe4; }
+    .button-danger { border: 0; background: var(--error-ink); color: #fff; }
+    .button-danger:hover { background: #7f2419; }
+
+    /* ───── 태블릿 이상 ───── */
+    @media (min-width: 600px) {
+      .book { padding: 32px 24px 48px; }
+      .page { padding: 30px 30px 32px; }
+      .write { padding: 20px 20px 18px 40px; }
+      .send-button { flex: 0 0 auto; }
+      .write { background-image:
+        linear-gradient(90deg, transparent 26px, var(--margin-line) 26px, var(--margin-line) 27.5px, transparent 27.5px),
+        repeating-linear-gradient(180deg, transparent 0 31px, var(--line) 31px 32px); }
+      .reply { padding: 30px 26px 24px 30px; }
+      .entry { padding: 14px 16px 16px 24px; }
+    }
+
+    /* ───── 데스크톱: 펼친 일기장 두 쪽 ───── */
+    @media (min-width: 1024px) {
+      .book {
+        max-width: 1160px;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 0;
+        padding-top: 48px;
+      }
+      .page { padding: 40px 44px 44px; }
+      /* 왼쪽 쪽 */
+      .page-left {
+        border-radius: var(--radius-lg) 6px 6px var(--radius-lg);
+        border-right-color: transparent;
+        background: linear-gradient(270deg, rgba(160, 120, 80, 0.14), transparent 40px), var(--page);
+      }
+      /* 오른쪽 쪽 */
+      .page-right {
+        border-radius: 6px var(--radius-lg) var(--radius-lg) 6px;
+        border-left: 1px solid #dcc8ad;
+        background: linear-gradient(90deg, rgba(160, 120, 80, 0.16), transparent 40px), var(--page);
+      }
+    }
+
+    /* ───── 움직임 줄이기 ───── */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+      .ink-dots i { transform: none; opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#diaryInput">일기 쓰기로 바로 가기</a>
+
+  <main class="book">
+    <!-- ───── 왼쪽 쪽: 오늘 쓰기와 답장 ───── -->
+    <section class="page page-left" aria-labelledby="appTitle">
+      <header class="masthead">
+        <p class="today"><span class="today-year" id="todayYear"></span> <span id="todayText">오늘</span></p>
+        <h1 class="title" id="appTitle"><span>공감 다이어리</span></h1>
+        <p class="tagline">한 줄이면 충분해요. 오늘의 마음에 다정한 답장을 보내 드릴게요.</p>
+      </header>
+
+      <form class="write" id="diaryForm" novalidate>
+        <label class="write-label" for="diaryInput">오늘 하루는 어땠나요?</label>
+        <div class="write-row">
+          <input
+            class="write-input"
+            id="diaryInput"
+            type="text"
+            maxlength="2000"
+            autocomplete="off"
+            enterkeyhint="send"
+            placeholder="예: 발표를 망쳐서 속상했어"
+            aria-describedby="counter"
+          />
+          <button class="send-button" id="sendButton" type="submit" disabled>마음 전하기</button>
+        </div>
+        <div class="write-meta">
+          <span>Enter로도 보낼 수 있어요</span>
+          <span class="counter" id="counter">200자 남음</span>
+        </div>
+      </form>
+
+      <!-- 기다리는 동안 보이는 문구 (읽기는 아래 알림 영역이 맡음) -->
+      <div class="loading" id="loading" hidden aria-hidden="true">
+        <span class="ink-dots"><i></i><i></i><i></i></span>
+        <span id="loadingText">당신의 이야기를 천천히 읽고 있어요…</span>
+      </div>
+
+      <!-- 오류 -->
+      <div class="alert" id="errorBox" role="alert"></div>
+      <!-- 저장 관련 안내 -->
+      <p class="notice" id="noticeBox"></p>
+
+      <!-- 화면 읽기 프로그램용 알림 (로딩·답장 도착·삭제) -->
+      <p class="sr-only" id="announcer" role="status" aria-live="polite"></p>
+
+      <!-- 방금 받은 답장 -->
+      <section class="reply" id="replyCard" hidden aria-labelledby="replyTitle">
+        <div class="reply-head">
+          <div>
+            <h2 class="reply-title" id="replyTitle" tabindex="-1">당신에게 온 답장</h2>
+            <div class="mood" id="replyMood"></div>
+          </div>
+          <span class="stamp" id="replyStamp" aria-hidden="true"></span>
+        </div>
+        <p class="reply-quote" id="replyQuote"></p>
+        <ul class="keywords" id="replyKeywords" aria-label="키워드"></ul>
+        <p class="reply-message" id="replyMessage"></p>
+        <div id="replyCrisis"></div>
+        <p class="reply-sign">— 당신의 일기장이</p>
+      </section>
+    </section>
+
+    <!-- ───── 오른쪽 쪽: 지난 일기 ───── -->
+    <section class="page page-right" aria-labelledby="listTitle">
+      <div class="list-head">
+        <h2 class="list-title" id="listTitle" tabindex="-1">지난 일기</h2>
+        <span class="list-count" id="listCount"></span>
+      </div>
+
+      <div class="empty" id="emptyState" hidden>
+        <div class="empty-art" aria-hidden="true">📖</div>
+        <p class="empty-title">첫 일기를 써 보세요</p>
+        <p class="empty-text">오늘 있었던 일을 한 줄로 적으면, 다정한 답장이 도착해요.</p>
+      </div>
+
+      <div id="dayList"></div>
+
+      <p class="footnote">일기는 이 브라우저에만 저장돼요. AI의 답장은 마음을 돌보는 참고용이에요.</p>
+    </section>
+  </main>
+
+  <!-- 삭제 확인 창 -->
+  <dialog class="dialog" id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+    <form method="dialog" class="dialog-body">
+      <h2 class="dialog-title" id="confirmTitle">이 일기를 지울까요?</h2>
+      <p class="dialog-quote" id="confirmQuote"></p>
+      <p class="dialog-text" id="confirmText">지운 일기와 답장은 되돌릴 수 없어요.</p>
+      <div class="dialog-actions">
+        <button class="button-quiet" type="submit" value="cancel" id="cancelDelete">그만두기</button>
+        <button class="button-danger" type="submit" value="confirm" id="confirmDelete">지우기</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    "use strict";
+
+    // ───── 설정 ─────
+    const STORAGE_KEY = "empathyDiary.entries";
+    const LATEST_KEY = "empathyDiary.latestId"; // 마지막 답장 카드에 보여 줄 일기 id
+    const MAX_ENTRIES = 500;
+    const MAX_LENGTH = 200;
+    const REQUEST_TIMEOUT_MS = 180000; // 서버는 재시도까지 하므로 넉넉히 기다린다
+
+    // 파일로 열면 로컬 서버(3000)로, 서버가 내보낸 화면이면 같은 출처로 보낸다
+    const API_URL = (location.protocol === "file:" ? "http://127.0.0.1:3000" : "") + "/api/diary/analyze";
+
+    // ───── 고정 문구 ─────
+    const OFFLINE_MESSAGE = "서버가 꺼져 있는 것 같아요. 터미널에서 `node server.js`를 실행한 뒤 다시 시도해 주세요.";
+    const TIMEOUT_MESSAGE = "답장이 너무 오래 걸리고 있어요. 잠시 뒤 다시 시도해 주세요.";
+    const BAD_RESPONSE_MESSAGE = "서버에서 알아볼 수 없는 답이 왔어요. 잠시 뒤 다시 시도해 주세요.";
+    const CRISIS_TEXT = "혼자 견디지 않아도 돼요. 자살예방상담전화 109, 정신건강위기상담 1577-0199에서 24시간 이야기를 들어 줘요.";
+    // 위기 안내 안의 전화번호는 휴대폰에서 바로 걸 수 있게 링크로 만든다(문구는 그대로)
+    const CRISIS_PHONES = [
+      { label: "109", tel: "109" },
+      { label: "1577-0199", tel: "15770199" },
+    ];
+    // 기다리는 시간이 길어지면 바꿔 보여 줄 문구 [시작 후 ms, 문구]
+    const LOADING_STEPS = [
+      [0, "당신의 이야기를 천천히 읽고 있어요…"],
+      [6000, "마음을 담아 답장을 쓰고 있어요…"],
+      [20000, "AI가 조금 바쁜가 봐요. 조금만 더 기다려 주세요…"],
+      [60000, "평소보다 오래 걸리고 있어요. 답장이 오면 바로 보여 드릴게요…"],
+    ];
+
+    // ───── 감정 10가지 (이름 → 이모지·색 이름) ─────
+    const EMOTIONS = {
+      "기쁨": { emoji: "😊", key: "joy" },
+      "설렘": { emoji: "🥰", key: "flutter" },
+      "평온": { emoji: "😌", key: "calm" },
+      "감사": { emoji: "🙏", key: "gratitude" },
+      "뿌듯함": { emoji: "😎", key: "pride" },
+      "슬픔": { emoji: "😢", key: "sad" },
+      "불안": { emoji: "😟", key: "anxious" },
+      "분노": { emoji: "😠", key: "angry" },
+      "지침": { emoji: "😮‍💨", key: "tired" },
+      "외로움": { emoji: "🥺", key: "lonely" },
+    };
+    const DEFAULT_EMOTION = "평온";
+    const WEEKDAYS = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
+
+    // ───── 상태 (화면은 이 값에서 다시 그린다) ─────
+    const state = {
+      entries: [],        // 최신이 앞
+      latestId: null,     // 마지막으로 답장을 받은 일기 (목록 강조·답장 카드)
+      showReply: false,   // 답장 카드를 보일지 (보내는 중·실패 뒤에는 숨김)
+      composing: false,   // 한글 조합 중인지
+      sending: false,
+      pendingDeleteId: null,
+      deleteReturnFocus: null,
+    };
+
+    // ───── 요소 ─────
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      todayText: $("todayText"),
+      todayYear: $("todayYear"),
+      form: $("diaryForm"),
+      input: $("diaryInput"),
+      button: $("sendButton"),
+      counter: $("counter"),
+      loading: $("loading"),
+      loadingText: $("loadingText"),
+      error: $("errorBox"),
+      notice: $("noticeBox"),
+      announcer: $("announcer"),
+      reply: $("replyCard"),
+      replyTitle: $("replyTitle"),
+      replyMood: $("replyMood"),
+      replyStamp: $("replyStamp"),
+      replyQuote: $("replyQuote"),
+      replyKeywords: $("replyKeywords"),
+      replyMessage: $("replyMessage"),
+      replyCrisis: $("replyCrisis"),
+      listTitle: $("listTitle"),
+      listCount: $("listCount"),
+      empty: $("emptyState"),
+      dayList: $("dayList"),
+      dialog: $("confirmDialog"),
+      confirmQuote: $("confirmQuote"),
+      cancelDelete: $("cancelDelete"),
+    };
+
+    // ───── 작은 도구 ─────
+    // 정수로 바꿔 1~5 안에 맞춘다 (없으면 3)
+    function clampIntensity(value) {
+      const n = Math.round(Number(value));
+      if (!Number.isFinite(n)) return 3;
+      return Math.min(5, Math.max(1, n));
+    }
+
+    // 코드 포인트 max개를 넘지 않는 마지막 '글자'(grapheme) 경계까지 자른다.
+    // 😮‍💨·👨‍👩‍👧·🇰🇷·👍🏽처럼 여러 코드 포인트로 된 글자가 반쪽으로 남지 않게 한다.
+    // Intl.Segmenter가 없는 브라우저는 코드 포인트 단위로 자른다(서로게이트 반쪽은 생기지 않음).
+    let graphemeSegmenter;
+    function truncateCodePoints(text, max) {
+      const points = [...text];
+      if (points.length <= max) return text;
+      if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
+        graphemeSegmenter = graphemeSegmenter || new Intl.Segmenter("ko", { granularity: "grapheme" });
+        let out = "";
+        let count = 0;
+        for (const { segment } of graphemeSegmenter.segment(text)) {
+          const n = [...segment].length;
+          if (count + n > max) break;
+          out += segment;
+          count += n;
+        }
+        return out;
+      }
+      return points.slice(0, max).join("");
+    }
+
+    // 키워드: 문자열만, 앞뒤 공백 제거, 10자 이내, 중복 제거, 최대 3개
+    function cleanKeywords(value) {
+      if (!Array.isArray(value)) return [];
+      const out = [];
+      for (const k of value) {
+        if (typeof k !== "string") continue;
+        const word = truncateCodePoints(k.trim(), 10);
+        if (word && !out.includes(word)) out.push(word);
+        if (out.length === 3) break;
+      }
+      return out;
+    }
+
+    // 고유 id (randomUUID가 없는 환경 대비)
+    function makeId() {
+      if (window.crypto && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+      return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+    }
+
+    // 로컬 날짜 열쇠 "2026-12-15"
+    function dayKey(date) {
+      return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
+    }
+
+    // "12월 15일 월요일"
+    function formatDay(date) {
+      return (date.getMonth() + 1) + "월 " + date.getDate() + "일 " + WEEKDAYS[date.getDay()];
+    }
+
+    // "오후 3:05"
+    function formatTime(date) {
+      const h = date.getHours();
+      const m = String(date.getMinutes()).padStart(2, "0");
+      const half = h < 12 ? "오전" : "오후";
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return half + " " + h12 + ":" + m;
+    }
+
+    // `백틱` 부분은 <code>로 감싸 텍스트로 넣는다 (innerHTML 없이)
+    function fillWithCode(target, message) {
+      target.replaceChildren();
+      String(message).split("`").forEach((part, i) => {
+        if (!part) return;
+        if (i % 2 === 1) {
+          const code = document.createElement("code");
+          code.textContent = part;
+          target.append(code);
+        } else {
+          target.append(document.createTextNode(part));
+        }
+      });
+    }
+
+    // ───── 일기 항목 정리 (저장 값·서버 응답 모두 이 모양으로) ─────
+    function normalizeEntry(raw) {
+      if (!raw || typeof raw !== "object") return null;
+      const text = typeof raw.text === "string" ? raw.text.trim() : "";
+      const created = new Date(raw.createdAt);
+      if (!text || Number.isNaN(created.getTime())) return null;
+      const emotion = Object.prototype.hasOwnProperty.call(EMOTIONS, raw.emotion) ? raw.emotion : DEFAULT_EMOTION;
+      return {
+        id: typeof raw.id === "string" && raw.id ? raw.id : makeId(),
+        text,
+        createdAt: created.toISOString(),
+        emotion,
+        emoji: EMOTIONS[emotion].emoji,
+        intensity: clampIntensity(raw.intensity),
+        keywords: cleanKeywords(raw.keywords),
+        message: typeof raw.message === "string" ? raw.message.trim() : "",
+        crisis: raw.crisis === true,
+      };
+    }
+
+    // ───── 저장소 ─────
+    // 읽기: 깨져 있으면 빈 목록으로 시작하고 안내한다
+    function loadEntries() {
+      let raw;
+      try {
+        raw = localStorage.getItem(STORAGE_KEY);
+      } catch {
+        showNotice("이 브라우저에서는 일기를 저장할 수 없어요. 새로고침하면 쓴 일기가 사라져요.");
+        return [];
+      }
+      if (raw === null) return [];
+      try {
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) throw new Error("배열 아님");
+        const seen = new Set();
+        const list = [];
+        for (const item of parsed) {
+          const entry = normalizeEntry(item);
+          if (!entry || seen.has(entry.id)) continue;
+          seen.add(entry.id);
+          list.push(entry);
+        }
+        list.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+        return list.slice(0, MAX_ENTRIES);
+      } catch {
+        showNotice("저장된 일기를 읽을 수 없어서 빈 일기장으로 시작해요.");
+        return [];
+      }
+    }
+
+    // 쓰기: 실패하면 false
+    function saveEntries() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.entries));
+        return true;
+      } catch {
+        showNotice("브라우저에 일기를 저장하지 못했어요. 새로고침하면 이번 일기가 사라질 수 있어요.");
+        return false;
+      }
+    }
+
+    // 마지막 답장 id 저장 (없으면 지움). 저장 실패는 조용히 넘긴다(답장은 목록에 남아 있음)
+    function saveLatestId() {
+      try {
+        if (state.latestId) localStorage.setItem(LATEST_KEY, state.latestId);
+        else localStorage.removeItem(LATEST_KEY);
+      } catch { /* 저장소를 쓸 수 없음 */ }
+    }
+
+    // 마지막 답장 복원: 그 일기가 아직 있고 오늘 쓴 것일 때만 답장 카드로 보여 준다
+    function restoreLatest() {
+      let id = null;
+      try { id = localStorage.getItem(LATEST_KEY); } catch { /* 저장소를 쓸 수 없음 */ }
+      const entry = id ? state.entries.find((e) => e.id === id) : null;
+      if (entry && dayKey(new Date(entry.createdAt)) === dayKey(new Date())) {
+        state.latestId = entry.id;
+        state.showReply = true;
+      } else {
+        state.latestId = null;
+        state.showReply = false;
+        if (id) saveLatestId(); // 지워졌거나 지난 날의 id는 정리
+      }
+    }
+
+    // ───── 안내·알림 ─────
+    // 오류: 아이콘(읽지 않음) + 문장 (문장은 한 덩어리로 줄바꿈되게 span 하나에 넣음)
+    function showError(message) {
+      const icon = document.createElement("span");
+      icon.className = "alert-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = "⚠";
+      const text = document.createElement("span");
+      text.className = "alert-text";
+      fillWithCode(text, message);
+      els.error.replaceChildren(icon, text);
+    }
+    function clearError() { els.error.replaceChildren(); }
+    function showNotice(message) { els.notice.textContent = message; }
+    // 같은 문장을 다시 넣어도 읽히도록 비운 뒤 넣는다
+    function announce(message) {
+      els.announcer.textContent = "";
+      setTimeout(() => { els.announcer.textContent = message; }, 50);
+    }
+
+    // ───── 오늘 날짜 ─────
+    function renderToday() {
+      const now = new Date();
+      els.todayText.textContent = formatDay(now);
+      els.todayYear.textContent = now.getFullYear() + "년";
+    }
+
+    // 글자 수는 서버와 같이 코드 포인트로 센다 (이모지 😀 = 1자)
+    function countChars(value) {
+      return [...value].length;
+    }
+
+    // 200자(코드 포인트)를 넘으면 글자 경계에서 자른다 (조합 중에는 건드리지 않음)
+    function clampInput() {
+      if (state.composing) return;
+      const value = els.input.value;
+      if (countChars(value) <= MAX_LENGTH) return;
+      const caret = els.input.selectionStart;
+      els.input.value = truncateCodePoints(value, MAX_LENGTH);
+      const end = els.input.value.length;
+      const pos = Math.min(caret == null ? end : caret, end);
+      els.input.setSelectionRange(pos, pos);
+    }
+
+    // ───── 입력 칸: 남은 글자·버튼 상태 ─────
+    function renderInputState() {
+      const left = MAX_LENGTH - countChars(els.input.value);
+      els.counter.textContent = left >= 0 ? left + "자 남음" : -left + "자 넘었어요";
+      els.counter.classList.toggle("is-low", left <= 20);
+      els.button.disabled = !state.sending && els.input.value.trim() === "";
+    }
+
+    // ───── 감정 표시 조각 (배지 + 강도) ─────
+    function buildMood(entry) {
+      const frag = document.createDocumentFragment();
+
+      const badge = document.createElement("span");
+      badge.className = "badge";
+      const emoji = document.createElement("span");
+      emoji.className = "badge-emoji";
+      emoji.setAttribute("aria-hidden", "true");
+      emoji.textContent = entry.emoji;
+      const name = document.createElement("span");
+      name.textContent = entry.emotion;
+      badge.append(emoji, name);
+
+      const intensity = document.createElement("span");
+      intensity.className = "intensity";
+      const dots = document.createElement("span");
+      dots.className = "dots";
+      dots.setAttribute("aria-hidden", "true");
+      for (let i = 1; i <= 5; i++) {
+        const dot = document.createElement("i");
+        if (i <= entry.intensity) dot.className = "on";
+        dots.append(dot);
+      }
+      const label = document.createElement("span");
+      label.textContent = "강도 " + entry.intensity + "/5";
+      intensity.append(dots, label);
+
+      frag.append(badge, intensity);
+      return frag;
+    }
+
+    // 키워드 목록 채우기
+    function fillKeywords(list, keywords) {
+      list.replaceChildren();
+      for (const word of keywords) {
+        const li = document.createElement("li");
+        li.textContent = word;
+        list.append(li);
+      }
+      list.hidden = keywords.length === 0;
+    }
+
+    // 위기 안내 (PRD 고정 문구, 전화번호만 링크)
+    function buildCrisis() {
+      const box = document.createElement("div");
+      box.className = "crisis";
+      const icon = document.createElement("span");
+      icon.className = "crisis-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = "🤝";
+      const text = document.createElement("p");
+      let rest = CRISIS_TEXT;
+      for (const phone of CRISIS_PHONES) {
+        const at = rest.indexOf(phone.label);
+        if (at < 0) continue;
+        text.append(document.createTextNode(rest.slice(0, at)));
+        const link = document.createElement("a");
+        link.href = "tel:" + phone.tel;
+        link.textContent = phone.label;
+        text.append(link);
+        rest = rest.slice(at + phone.label.length);
+      }
+      text.append(document.createTextNode(rest));
+      box.append(icon, text);
+      return box;
+    }
+
+    // ───── 답장 카드 ─────
+    function renderReply({ fresh = false } = {}) {
+      const entry = state.showReply ? state.entries.find((e) => e.id === state.latestId) : null;
+      if (!entry) {
+        els.reply.hidden = true;
+        return;
+      }
+      els.reply.dataset.emotion = EMOTIONS[entry.emotion].key;
+      els.replyStamp.textContent = entry.emoji;
+      els.replyMood.replaceChildren(buildMood(entry));
+      els.replyQuote.textContent = entry.text;
+      fillKeywords(els.replyKeywords, entry.keywords);
+      els.replyMessage.textContent = entry.message;
+      els.replyCrisis.replaceChildren();
+      if (entry.crisis) els.replyCrisis.append(buildCrisis());
+      els.reply.hidden = false;
+      // 새 답장이 오면 한 번만 등장 움직임
+      if (fresh) {
+        els.reply.classList.remove("is-new");
+        void els.reply.offsetWidth; // 움직임을 다시 시작하기 위한 의도적인 한 번의 읽기
+        els.reply.classList.add("is-new");
+      }
+    }
+
+    // ───── 일기 목록 한 항목 ─────
+    function buildEntry(entry) {
+      const created = new Date(entry.createdAt);
+      const li = document.createElement("li");
+      li.className = "entry" + (entry.id === state.latestId ? " is-latest" : "");
+      li.dataset.emotion = EMOTIONS[entry.emotion].key;
+      li.dataset.id = entry.id;
+
+      // 시각 + 지우기 버튼
+      const head = document.createElement("div");
+      head.className = "entry-head";
+      const time = document.createElement("time");
+      time.className = "entry-time";
+      time.dateTime = entry.createdAt;
+      time.textContent = formatTime(created);
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "delete-button";
+      del.dataset.id = entry.id;
+      del.textContent = "지우기";
+      del.setAttribute("aria-label", formatDay(created) + " " + formatTime(created) + " 일기 지우기");
+      head.append(time, del);
+
+      // 내가 쓴 글
+      const text = document.createElement("p");
+      text.className = "entry-text";
+      text.textContent = entry.text;
+
+      // 감정·강도
+      const mood = document.createElement("div");
+      mood.className = "mood";
+      mood.append(buildMood(entry));
+
+      li.append(head, text, mood);
+
+      // 키워드
+      if (entry.keywords.length) {
+        const kw = document.createElement("ul");
+        kw.className = "keywords";
+        kw.setAttribute("aria-label", "키워드");
+        fillKeywords(kw, entry.keywords);
+        li.append(kw);
+      }
+
+      // AI 메시지
+      if (entry.message) {
+        const reply = document.createElement("div");
+        reply.className = "entry-reply";
+        const label = document.createElement("span");
+        label.className = "entry-reply-label";
+        label.textContent = "답장";
+        const msg = document.createElement("p");
+        msg.textContent = entry.message;
+        reply.append(label, msg);
+        li.append(reply);
+      }
+
+      if (entry.crisis) li.append(buildCrisis());
+      return li;
+    }
+
+    // ───── 일기 목록 (날짜별 묶음) ─────
+    function renderList() {
+      const entries = state.entries;
+      els.empty.hidden = entries.length > 0;
+      els.listCount.textContent = entries.length ? "모두 " + entries.length + "편" : "";
+
+      const now = new Date();
+      const todayKey = dayKey(now);
+      const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+      const yesterdayKey = dayKey(yesterday);
+
+      const frag = document.createDocumentFragment();
+      let currentKey = null;
+      let currentList = null;
+      for (const entry of entries) {
+        const created = new Date(entry.createdAt);
+        const key = dayKey(created);
+        // 날짜가 바뀌면 새 묶음
+        if (key !== currentKey) {
+          currentKey = key;
+          const section = document.createElement("section");
+          section.className = "day";
+          const title = document.createElement("h3");
+          title.className = "day-title";
+          title.id = "day-" + key;
+          section.setAttribute("aria-labelledby", title.id);
+          // 올해가 아니면 연도도 붙인다
+          const yearPrefix = created.getFullYear() !== now.getFullYear() ? created.getFullYear() + "년 " : "";
+          title.append(document.createTextNode(yearPrefix + formatDay(created)));
+          if (key === todayKey || key === yesterdayKey) {
+            const tag = document.createElement("span");
+            tag.className = "day-tag";
+            tag.textContent = key === todayKey ? "오늘" : "어제";
+            title.append(document.createTextNode(" "), tag);
+          }
+          currentList = document.createElement("ol");
+          currentList.className = "entries";
+          section.append(title, currentList);
+          frag.append(section);
+        }
+        currentList.append(buildEntry(entry));
+      }
+      els.dayList.replaceChildren(frag);
+    }
+
+    // ───── 기다리는 중 표시 ─────
+    let loadingTimers = [];
+    function setSending(on) {
+      state.sending = on;
+      els.input.readOnly = on;
+      els.form.setAttribute("aria-busy", on ? "true" : "false");
+      // 요청 중에는 disabled 대신 aria-disabled로 잠가 포커스가 사라지지 않게 한다
+      if (on) {
+        els.button.disabled = false;
+        els.button.setAttribute("aria-disabled", "true");
+        els.button.textContent = "읽는 중…";
+      } else {
+        els.button.removeAttribute("aria-disabled");
+        els.button.textContent = "마음 전하기";
+      }
+      loadingTimers.forEach(clearTimeout);
+      loadingTimers = [];
+      els.loading.hidden = !on;
+      if (on) {
+        for (const [delay, text] of LOADING_STEPS) {
+          loadingTimers.push(setTimeout(() => {
+            els.loadingText.textContent = text;
+            if (delay > 0) announce(text); // 첫 문구는 submitDiary에서 한 번만 알린다
+          }, delay));
+        }
+      }
+      renderInputState();
+    }
+
+    // ───── 서버 통신 (오류 형식을 한 곳에서 처리) ─────
+    async function api(url, body) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      try {
+        let res;
+        try {
+          res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+            signal: controller.signal,
+          });
+        } catch (err) {
+          throw new Error(err && err.name === "AbortError" ? TIMEOUT_MESSAGE : OFFLINE_MESSAGE);
+        }
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (err) {
+          if (err && err.name === "AbortError") throw new Error(TIMEOUT_MESSAGE);
+          data = null;
+        }
+        if (!res.ok) {
+          const message = data && data.error && typeof data.error.message === "string" && data.error.message.trim();
+          throw new Error(message || "요청을 처리하지 못했어요(" + res.status + "). 잠시 뒤 다시 시도해 주세요.");
+        }
+        if (!data || typeof data !== "object") throw new Error(BAD_RESPONSE_MESSAGE);
+        return data;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // ───── 일기 보내기 ─────
+    async function submitDiary() {
+      if (state.sending) return;
+      // 줄바꿈은 공백으로, 앞뒤 공백 제거
+      const text = els.input.value.replace(/\s+/g, " ").trim();
+      if (!text) {
+        showError("한 글자 이상 써 주세요.");
+        return;
+      }
+      if (countChars(text) > MAX_LENGTH) {
+        showError(MAX_LENGTH + "자 이내로 써 주세요.");
+        return;
+      }
+
+      const focusWasOnButton = document.activeElement === els.button;
+      clearError();
+      // 지난 답장이 이번 글의 답처럼 보이지 않게, 보내는 동안·실패한 뒤에는 답장 카드를 접어 둔다 (목록에는 남아 있음)
+      state.showReply = false;
+      renderReply();
+      setSending(true);
+      announce(LOADING_STEPS[0][1]);
+
+      try {
+        const data = await api(API_URL, { text });
+        const entry = normalizeEntry({ ...data, id: makeId(), text, createdAt: new Date().toISOString() });
+        if (!entry || !entry.message) throw new Error(BAD_RESPONSE_MESSAGE);
+
+        // 맨 앞에 넣고 500개를 넘으면 오래된 것부터 버린다
+        state.entries.unshift(entry);
+        if (state.entries.length > MAX_ENTRIES) state.entries.length = MAX_ENTRIES;
+        state.latestId = entry.id;
+        state.showReply = true;
+        saveEntries();
+        saveLatestId();
+
+        els.input.value = "";
+        setSending(false);
+        renderReply({ fresh: true });
+        renderList();
+        announce("답장이 도착했어요. 감정 " + entry.emotion + ", 강도 " + entry.intensity + "/5. " + entry.message + (entry.crisis ? " " + CRISIS_TEXT : ""));
+
+        // 버튼으로 보냈다면(이제 빈 글이라 버튼이 잠김) 답장 제목으로 포커스를 옮긴다
+        if (focusWasOnButton || document.activeElement === document.body) {
+          els.replyTitle.focus({ preventScroll: true });
+        }
+        els.reply.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      } catch (err) {
+        setSending(false);
+        // 실패해도 입력한 글은 그대로 둔다
+        showError(err && err.message ? err.message : BAD_RESPONSE_MESSAGE);
+        announce("");
+        if (document.activeElement === document.body) els.input.focus();
+      }
+    }
+
+    function prefersReducedMotion() {
+      return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    }
+
+    // ───── 삭제 (확인 창) ─────
+    function askDelete(id, returnFocus) {
+      const entry = state.entries.find((e) => e.id === id);
+      if (!entry) return;
+      state.pendingDeleteId = id;
+      state.deleteReturnFocus = returnFocus;
+      els.confirmQuote.textContent = entry.text;
+      els.dialog.returnValue = "";
+      els.dialog.showModal();
+      els.cancelDelete.focus(); // 실수로 지우지 않게 '그만두기'에 먼저
+    }
+
+    function onDialogClose() {
+      const id = state.pendingDeleteId;
+      const returnFocus = state.deleteReturnFocus;
+      state.pendingDeleteId = null;
+      state.deleteReturnFocus = null;
+
+      // 그만두기·Esc: 누른 버튼으로 돌아간다
+      if (els.dialog.returnValue !== "confirm" || !id) {
+        if (returnFocus && document.contains(returnFocus)) returnFocus.focus();
+        return;
+      }
+
+      const index = state.entries.findIndex((e) => e.id === id);
+      if (index < 0) return;
+      state.entries.splice(index, 1);
+      if (state.latestId === id) {
+        state.latestId = null;
+        saveLatestId();
+      }
+      saveEntries();
+      renderReply();
+      renderList();
+      announce("일기를 지웠어요.");
+
+      // 다음 일기(없으면 앞 일기)의 지우기 버튼으로, 다 지웠으면 목록 제목으로
+      const neighbor = state.entries[index] || state.entries[index - 1];
+      const target = neighbor && els.dayList.querySelector('.delete-button[data-id="' + CSS.escape(neighbor.id) + '"]');
+      (target || els.listTitle).focus();
+    }
+
+    // ───── 이벤트 연결 ─────
+    els.input.addEventListener("input", (e) => {
+      if (!e.isComposing) clampInput();
+      renderInputState();
+    });
+
+    // 한글 조합 상태 (조합 중에 자르면 글자가 깨지므로 조합이 끝난 뒤 자른다)
+    els.input.addEventListener("compositionstart", () => { state.composing = true; });
+    els.input.addEventListener("compositionend", () => {
+      state.composing = false;
+      clampInput();
+      renderInputState();
+    });
+
+    // 한글 조합 중 Enter는 무시 (조합 확정 Enter로 보내지지 않게)
+    els.input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+    });
+
+    els.form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      submitDiary();
+    });
+
+    // 지우기 버튼은 목록에서 한 번에 받는다
+    els.dayList.addEventListener("click", (e) => {
+      const button = e.target.closest(".delete-button");
+      if (button) askDelete(button.dataset.id, button);
+    });
+
+    els.dialog.addEventListener("close", onDialogClose);
+    // 바깥(어두운 배경)을 누르면 그만두기
+    els.dialog.addEventListener("click", (e) => {
+      if (e.target === els.dialog) els.dialog.close("cancel");
+    });
+
+    // 다른 탭에서 일기가 바뀌면 다시 읽는다
+    window.addEventListener("storage", (e) => {
+      if (e.key !== STORAGE_KEY && e.key !== LATEST_KEY && e.key !== null) return;
+      state.entries = loadEntries();
+      if (!state.entries.some((x) => x.id === state.latestId)) restoreLatest();
+      renderReply();
+      renderList();
+    });
+
+    // 자정을 넘겨 다시 보면 날짜·'오늘' 표시를 맞춘다
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        renderToday();
+        renderList();
+      }
+    });
+
+    // ───── 시작 ─────
+    state.entries = loadEntries();
+    restoreLatest();
+    renderToday();
+    renderInputState();
+    renderReply();
+    renderList();
+  </script>
+</body>
+</html>
