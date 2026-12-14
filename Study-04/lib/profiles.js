@@ -1,9 +1,9 @@
-// 작성: 2026-12-15 01:46
+// 작성: 2026-12-15 01:46 / 수정: 2026-12-15 02:46 (레시피 상한을 recipes.js의 RECIPE_LIMITS와 공유, 경고 길이 70자)
 // 3단계: 프로필과 저장 레시피 (검증 + 저장소 조작). 오류는 ApiError로 던진다.
 const crypto = require("crypto");
 const { ApiError } = require("./openrouter");
 const { squash } = require("./allergens");
-const { CUISINES, MAX_MINUTES, DIFFICULTIES } = require("./recipes");
+const { CUISINES, MAX_MINUTES, DIFFICULTIES, RECIPE_LIMITS } = require("./recipes");
 
 const MAX_PROFILES = 10;
 const MAX_SAVED = 200;
@@ -105,10 +105,10 @@ function sanitizeRecipe(r) {
   const id = typeof r.id === "string" && /^[A-Za-z0-9-]{1,64}$/.test(r.id) ? r.id : null;
   const title = cut(r.title, 40);
   if (!id || !title) throw bad("레시피 형식이 올바르지 않아요.");
-  if (!Array.isArray(r.steps) || r.steps.length < 1 || r.steps.length > 20) throw bad("레시피 형식이 올바르지 않아요.");
+  if (!Array.isArray(r.steps) || r.steps.length < 1 || r.steps.length > RECIPE_LIMITS.maxSteps) throw bad("레시피 형식이 올바르지 않아요.");
   const steps = r.steps.map((s) => cut(s, 300)).filter(Boolean);
   if (!steps.length) throw bad("레시피 형식이 올바르지 않아요.");
-  if (!Array.isArray(r.ingredients) || r.ingredients.length > 60) throw bad("레시피 형식이 올바르지 않아요.");
+  if (!Array.isArray(r.ingredients) || r.ingredients.length > RECIPE_LIMITS.maxIngredients) throw bad("레시피 형식이 올바르지 않아요.");
   const ingredients = r.ingredients
     .map((i) => ({ name: cut(i?.name, 30), amount: cut(i?.amount, 30), status: STATUSES.includes(i?.status) ? i.status : "buy" }))
     .filter((i) => i.name);
@@ -117,8 +117,8 @@ function sanitizeRecipe(r) {
     id,
     title,
     summary: cut(r.summary, 100),
-    servings: int(r.servings, 1, 20) ?? 2,
-    timeMinutes: int(r.timeMinutes, 1, 1440),
+    servings: int(r.servings, ...RECIPE_LIMITS.servings) ?? 2,
+    timeMinutes: int(r.timeMinutes, ...RECIPE_LIMITS.minutes),
     difficulty: DIFFICULTIES.includes(r.difficulty) ? r.difficulty : "보통",
     ingredients,
     steps,
@@ -137,7 +137,7 @@ async function saveRecipe(store, profileId, body) {
     ? body.sourceIngredients.slice(0, 40).map((s) => cut(s, 30)).filter(Boolean)
     : [];
   const warnings = Array.isArray(body.warnings)
-    ? body.warnings.slice(0, 10).filter((w) => typeof w === "string" && /^(allergen|dislike):/.test(w)).map((w) => w.slice(0, 60))
+    ? body.warnings.slice(0, 10).filter((w) => typeof w === "string" && /^(allergen|dislike):/.test(w)).map((w) => w.slice(0, 70)) // "allergen:항목(재료명 30자)"가 잘리지 않는 길이
     : [];
   return store.mutate((db) => {
     const profile = findProfile(db, profileId);

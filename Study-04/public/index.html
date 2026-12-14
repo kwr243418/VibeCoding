@@ -1,4 +1,4 @@
-<!-- 작성: 2026-12-14 19:08 / 수정: 2026-12-15 01:37 (2단계 조건 패널·레시피 카드), 2026-12-15 01:49 (3단계 프로필·내 레시피 화면) -->
+<!-- 작성: 2026-12-14 19:08 / 수정: 2026-12-15 01:37 (2단계 조건 패널·레시피 카드), 2026-12-15 01:49 (3단계 프로필·내 레시피 화면), 2026-12-15 03:00 (UX: 프로필 메뉴를 펼침 버튼으로, 화면 읽기 알림 영역, 로딩 문구 구조, 장식 이모지 숨김) -->
 <!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -10,19 +10,19 @@
 <body>
   <!-- 상단 바 -->
   <header class="topbar">
-    <h1 class="logo"><button type="button" class="logo-button" id="homeButton">🧊 냉장고 레시피</button></h1>
+    <h1 class="logo"><button type="button" class="logo-button" id="homeButton"><span aria-hidden="true">🧊</span> 냉장고 레시피</button></h1>
     <nav class="topnav" id="topnav" hidden>
       <div class="profile-menu-wrap">
-        <button type="button" class="btn btn-ghost btn-small" id="profileButton" aria-haspopup="menu" aria-expanded="false">
+        <button type="button" class="btn btn-ghost btn-small" id="profileButton" aria-controls="profileMenu" aria-expanded="false">
           <span aria-hidden="true">👤</span> <span id="profileName"></span>
         </button>
-        <div class="profile-menu" id="profileMenu" role="menu" hidden>
-          <button type="button" role="menuitem" data-action="switch">프로필 바꾸기</button>
-          <button type="button" role="menuitem" data-action="settings">설정</button>
-          <button type="button" role="menuitem" data-action="new">새 프로필</button>
+        <div class="profile-menu" id="profileMenu" hidden>
+          <button type="button" data-action="switch">프로필 바꾸기</button>
+          <button type="button" data-action="settings">설정</button>
+          <button type="button" data-action="new">새 프로필</button>
         </div>
       </div>
-      <button type="button" class="btn btn-ghost btn-small" id="savedNavButton">📒 내 레시피</button>
+      <button type="button" class="btn btn-ghost btn-small" id="savedNavButton"><span aria-hidden="true">📒</span> 내 레시피</button>
     </nav>
   </header>
 
@@ -55,7 +55,7 @@
       </div>
 
       <p class="message error" id="errorMessage" role="alert" hidden></p>
-      <p class="message loading" id="loadingMessage" hidden><span class="spinner" aria-hidden="true"></span>재료를 찾는 중…</p>
+      <p class="message loading" id="loadingMessage" hidden><span class="spinner" aria-hidden="true"></span><span class="loading-text">재료를 찾는 중…</span></p>
     </section>
 
     <!-- 2. 인식 결과 -->
@@ -125,10 +125,11 @@
       </div>
 
       <p class="message error" id="recipeError" role="alert" hidden></p>
-      <p class="message loading" id="recipeLoading" hidden><span class="spinner" aria-hidden="true"></span>레시피를 만드는 중… (10~20초 걸려요)</p>
+      <p class="message loading" id="recipeLoading" hidden><span class="spinner" aria-hidden="true"></span><span class="loading-text">레시피를 만드는 중… (10~20초 걸려요)</span></p>
     </section>
 
-    <div class="recipe-list" id="recipeList" aria-live="polite"></div>
+    <!-- 카드 전체를 읽지 않도록 aria-live는 두지 않고, 나왔다는 사실만 #srStatus로 알린다 -->
+    <div class="recipe-list" id="recipeList"></div>
    </div>
 
    <!-- ───── 프로필 선택 ───── -->
@@ -228,6 +229,9 @@
     </div>
    </div>
   </main>
+
+  <!-- 화면 읽기 프로그램용 상태 알림 (로딩 시작·결과 도착 등) -->
+  <p class="sr-only" id="srStatus" role="status" aria-live="polite"></p>
 
   <script src="app.js"></script>
 </body>

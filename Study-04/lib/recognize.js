@@ -1,6 +1,6 @@
-// 작성: 2026-12-14 19:08 / 수정: 2026-12-15 01:13 (429·오류 시 대체 모델로 자동 전환), 2026-12-15 01:43 (모델 교체: muse-ember 기본, nemotron 대체)
-// 1단계: 냉장고 사진에서 식재료 인식 (기본 meta/muse-ember-1.1:free, 막히면 nvidia/nemotron-3.5-super-vl:free)
-const { chat, extractJson, ApiError } = require("./openrouter");
+// 작성: 2026-12-14 19:08 / 수정: 2026-12-15 01:13 (429·오류 시 대체 모델로 자동 전환), 2026-12-15 01:43 (모델 교체: muse-ember 기본, nemotron 대체), 2026-12-15 02:46 (연결 끊김 signal 전달, 설명 주석에서 모델 이름 대신 상수 이름)
+// 1단계: 냉장고 사진에서 식재료 인식 (기본 IMAGE_MODEL, 막히면 FALLBACK_IMAGE_MODEL)
+const { chat, extractJson, ApiError, throwIfAborted } = require("./openrouter");
 
 // 2026-12-15: gemma-4-31b-it:free는 공용 풀 429가 잦고 계정 하루 한도(50회)에도 걸려 교체.
 // muse-ember는 하루 한도가 소진된 상태에서도 응답했다(응답에 x-ratelimit 헤더 없음).
@@ -48,21 +48,22 @@ function normalizeResult(parsed) {
 }
 
 // 기본 모델을 재시도 없이 한 번 부르고, 막히면 대체 모델을 (429 재시도 포함) 부른다.
-// 반환: { text, model }
-async function chatWithFallback({ apiKey, messages, chatImpl }) {
+// 반환: { text, model }. signal이 끊기면 대체 모델로 넘어가지 않는다.
+async function chatWithFallback({ apiKey, messages, chatImpl, signal }) {
   try {
-    const text = await chatImpl({ apiKey, model: IMAGE_MODEL, messages, temperature: 0.2, delays: [] });
+    const text = await chatImpl({ apiKey, model: IMAGE_MODEL, messages, temperature: 0.2, delays: [], signal });
     return { text, model: IMAGE_MODEL };
   } catch (err) {
     if (!(err instanceof ApiError) || !FALLBACK_CODES.includes(err.code)) throw err;
     console.warn(`[recognize] ${IMAGE_MODEL} ${err.code} → ${FALLBACK_IMAGE_MODEL}로 전환`);
   }
-  const text = await chatImpl({ apiKey, model: FALLBACK_IMAGE_MODEL, messages, temperature: 0.2 });
+  throwIfAborted(signal);
+  const text = await chatImpl({ apiKey, model: FALLBACK_IMAGE_MODEL, messages, temperature: 0.2, signal });
   return { text, model: FALLBACK_IMAGE_MODEL };
 }
 
-// 사진 → 재료 목록. 파싱에 실패하면 한 번 더 요청한다.
-async function recognizeIngredients(image, { apiKey, chatImpl = chat } = {}) {
+// 사진 → 재료 목록. 파싱에 실패하면 한 번 더 요청한다. signal: 브라우저 연결이 끊기면 멈춤
+async function recognizeIngredients(image, { apiKey, chatImpl = chat, signal } = {}) {
   const messages = [
     { role: "system", content: SYSTEM_PROMPT },
     {
@@ -74,7 +75,8 @@ async function recognizeIngredients(image, { apiKey, chatImpl = chat } = {}) {
     },
   ];
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const { text, model } = await chatWithFallback({ apiKey, messages, chatImpl });
+    throwIfAborted(signal);
+    const { text, model } = await chatWithFallback({ apiKey, messages, chatImpl, signal });
     const result = normalizeResult(extractJson(text));
     if (result) {
       console.log(`[recognize] ${model} → 재료 ${result.ingredients.length}개`);

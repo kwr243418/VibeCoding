@@ -1,8 +1,8 @@
-// 작성: 2026-12-15 01:20 / 수정: 2026-12-15 01:30 (reasoning effort low, max_tokens 8000, 양념 규칙, 단계 앞 번호 제거), 2026-12-15 01:43 (모델 교체: muse-ember), 2026-12-15 01:48 (3단계: 프로필 알레르기·싫어하는 재료 반영)
-// 2단계: 재료 목록 + 조건 → 레시피 1개 생성 (meta/muse-ember-1.1:free)
+// 작성: 2026-12-15 01:20 / 수정: 2026-12-15 01:30 (reasoning effort low, max_tokens 8000, 양념 규칙, 단계 앞 번호 제거), 2026-12-15 01:43 (모델 교체: muse-ember), 2026-12-15 01:48 (3단계: 프로필 알레르기·싫어하는 재료 반영), 2026-12-15 02:18 (코드 리뷰 반영: options null 400 처리, 냉장고 재료만 재요청 1번으로 제한), 2026-12-15 02:46 (연결 끊김 signal 전달, 저장 검증과 같은 상한 적용, 설명 주석에서 모델 이름 대신 상수 이름), 2026-12-15 03:01 (UX: ONLY_ALLERGENS 문구에 할 일 추가)
+// 2단계: 재료 목록 + 조건 → 레시피 1개 생성 (모델은 TEXT_MODEL)
 // 3단계: profile이 있으면 알레르기 재료를 빼고, 결과를 서버가 다시 검사한다.
 const crypto = require("crypto");
-const { chat, extractJson, ApiError } = require("./openrouter");
+const { chat, extractJson, ApiError, throwIfAborted } = require("./openrouter");
 const { sameIngredient, squash, keywordsFor, matchAllergen } = require("./allergens");
 
 // 2026-12-15: liquid/lfm-3-1.7b:free는 조리법이 자주 어색하고 계정 하루 한도에 걸려 교체.
@@ -20,6 +20,9 @@ const BASIC_SEASONINGS = ["소금", "후추", "설탕", "간장", "식용유", "
 const CUISINES = ["아무거나", "한식", "양식", "중식", "일식"];
 const MAX_MINUTES = [15, 30, 60, null];
 const DIFFICULTIES = ["쉬움", "보통", "어려움"];
+// 레시피 크기 상한: 생성(normalizeRecipe)과 저장 검증(profiles.sanitizeRecipe)이 함께 쓴다
+const RECIPE_LIMITS = { maxSteps: 20, maxIngredients: 60, servings: [1, 20], minutes: [1, 1440] };
+const inRange = (n, [min, max]) => Number.isFinite(n) && n >= min && n <= max;
 
 const SYSTEM_PROMPT = `너는 집에 있는 재료로 만들 수 있는 요리를 알려 주는 한국어 요리 도우미다.
 반드시 아래 JSON 하나만 출력하고, 다른 문장이나 코드 블록 표시는 쓰지 않는다.
@@ -43,7 +46,9 @@ function ingredientStatus(name, fridge) {
 function validateRequest(body) {
   const bad = (msg) => new ApiError(400, "BAD_REQUEST", msg);
   if (!body || typeof body !== "object") throw bad("요청 형식이 올바르지 않아요.");
-  const { ingredients, options = {}, excludeTitles = [] } = body;
+  const { ingredients, excludeTitles = [] } = body;
+  const options = body.options ?? {};
+  if (typeof options !== "object" || Array.isArray(options)) throw bad("조건 형식이 올바르지 않아요.");
   if (!Array.isArray(ingredients) || ingredients.length < 1 || ingredients.length > 40) {
     throw bad("재료는 1~40개여야 해요.");
   }
@@ -99,6 +104,7 @@ function normalizeRecipe(parsed, req) {
   if (!title) return null;
   if (req.excludeTitles.some((t) => squash(t) === squash(title))) return null;
 
+  if (Array.isArray(parsed.steps) && parsed.steps.length > RECIPE_LIMITS.maxSteps) return null;
   const steps = Array.isArray(parsed.steps)
     ? parsed.steps.map((s) => {
         const text = typeof s === "string" ? s : s?.description ?? s?.text;
@@ -117,15 +123,18 @@ function normalizeRecipe(parsed, req) {
     ingredients.push({ name, amount, status: ingredientStatus(name, req.ingredients) });
   }
   if (!ingredients.some((i) => i.status === "have")) return null;
+  if (ingredients.length > RECIPE_LIMITS.maxIngredients) return null;
 
-  const servings = Number.isFinite(parsed.servings) && parsed.servings > 0 ? Math.round(parsed.servings) : req.options.servings;
-  const minutes = Number(parsed.timeMinutes);
+  // 범위를 벗어나면 인분은 요청 인분, 시간은 null (저장 검증과 같은 범위)
+  const rounded = Number.isFinite(parsed.servings) ? Math.round(parsed.servings) : NaN;
+  const servings = inRange(rounded, RECIPE_LIMITS.servings) ? rounded : req.options.servings;
+  const minutes = Math.round(Number(parsed.timeMinutes));
   return {
     id: crypto.randomUUID(),
     title,
     summary: str(parsed.summary, 100),
     servings,
-    timeMinutes: Number.isFinite(minutes) && minutes > 0 ? Math.round(minutes) : null,
+    timeMinutes: inRange(minutes, RECIPE_LIMITS.minutes) ? minutes : null,
     difficulty: DIFFICULTIES.includes(parsed.difficulty) ? parsed.difficulty : "보통",
     ingredients,
     steps,
@@ -145,23 +154,26 @@ function allergenHits(recipe, allergies) {
 
 // 형식이 맞고 알레르기 재료가 없는 레시피가 나올 때까지 최대 1+MAX_FORMAT_RETRIES번 요청 (F2-5, F3-11)
 // 끝까지 알레르기 재료가 걸리면 마지막 것을 hits와 함께 돌려준다. 형식이 맞는 게 하나도 없으면 null.
-async function requestValidRecipe(req, avoid, { apiKey, chatImpl }) {
+// maxAttempts: 요청 횟수 (기본 1+MAX_FORMAT_RETRIES, "냉장고 재료만" 재요청은 1)
+// signal: 브라우저 연결이 끊기면 다음 요청을 하지 않는다
+async function requestValidRecipe(req, avoid, { apiKey, chatImpl, signal, maxAttempts = 1 + MAX_FORMAT_RETRIES }) {
   const allergies = req.profile?.allergies || [];
   let flagged = null;
   const messages = [
     { role: "system", content: SYSTEM_PROMPT },
     { role: "user", content: buildUserPrompt(req, avoid) },
   ];
-  for (let attempt = 1; attempt <= 1 + MAX_FORMAT_RETRIES; attempt++) {
-    const text = await chatImpl({ apiKey, model: TEXT_MODEL, messages, maxTokens: MAX_TOKENS, temperature: TEMPERATURE, reasoning: REASONING });
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    throwIfAborted(signal);
+    const text = await chatImpl({ apiKey, model: TEXT_MODEL, messages, maxTokens: MAX_TOKENS, temperature: TEMPERATURE, reasoning: REASONING, signal });
     const recipe = normalizeRecipe(extractJson(text), req);
     if (!recipe) {
-      console.warn(`[recipes] 형식 실패 (${attempt}/${1 + MAX_FORMAT_RETRIES}): ${String(text).slice(0, 120).replace(/\s+/g, " ")}`);
+      console.warn(`[recipes] 형식 실패 (${attempt}/${maxAttempts}): ${String(text).slice(0, 120).replace(/\s+/g, " ")}`);
       continue;
     }
     const hits = allergenHits(recipe, allergies);
     if (!hits.length) return { recipe, hits };
-    console.warn(`[recipes] 알레르기 재료 포함 (${attempt}/${1 + MAX_FORMAT_RETRIES}): ${hits.join(", ")}`);
+    console.warn(`[recipes] 알레르기 재료 포함 (${attempt}/${maxAttempts}): ${hits.join(", ")}`);
     flagged = { recipe, hits };
   }
   return flagged;
@@ -169,7 +181,8 @@ async function requestValidRecipe(req, avoid, { apiKey, chatImpl }) {
 
 // 요청 본문 → { recipe, warnings?, removedIngredients? }
 // profile: { allergies, dislikes } (서버가 db에서 읽은 것. 브라우저가 보낸 값은 쓰지 않음, F3-9)
-async function generateRecipe(body, { apiKey, chatImpl = chat, profile = null } = {}) {
+// signal: 브라우저 연결이 끊기면 AI 호출·재시도를 멈춘다
+async function generateRecipe(body, { apiKey, chatImpl = chat, profile = null, signal } = {}) {
   const req = validateRequest(body);
   req.profile = profile;
   const allergies = profile?.allergies || [];
@@ -178,10 +191,10 @@ async function generateRecipe(body, { apiKey, chatImpl = chat, profile = null } 
   const removedIngredients = req.ingredients.filter((i) => matchAllergen(i, allergies));
   if (removedIngredients.length) {
     req.ingredients = req.ingredients.filter((i) => !removedIngredients.includes(i));
-    if (!req.ingredients.length) throw new ApiError(400, "ONLY_ALLERGENS", "알레르기 재료를 빼고 나니 남은 재료가 없어요.");
+    if (!req.ingredients.length) throw new ApiError(400, "ONLY_ALLERGENS", "알레르기 재료를 빼고 나니 남은 재료가 없어요. 다른 재료를 추가해 주세요.");
   }
 
-  const first = await requestValidRecipe(req, [], { apiKey, chatImpl });
+  const first = await requestValidRecipe(req, [], { apiKey, chatImpl, signal });
   if (!first) throw new ApiError(502, "BAD_OUTPUT", "레시피를 만들지 못했어요. 다시 시도해 주세요.");
   let { recipe, hits } = first;
 
@@ -190,7 +203,11 @@ async function generateRecipe(body, { apiKey, chatImpl = chat, profile = null } 
     const buy = recipe.ingredients.filter((i) => i.status === "buy").map((i) => i.name);
     if (buy.length) {
       console.log(`[recipes] fridgeOnly인데 사야 할 재료 있음(${buy.join(", ")}) → 다시 요청`);
-      const retry = await requestValidRecipe(req, buy, { apiKey, chatImpl }).catch(() => null);
+      // PRD F2-6대로 1번만 (하루 무료 한도를 아끼기 위해 형식 실패·알레르기여도 더 요청하지 않음)
+      const retry = await requestValidRecipe(req, buy, { apiKey, chatImpl, signal, maxAttempts: 1 }).catch((err) => {
+        if (err?.code === "ABORTED") throw err; // 끊긴 요청은 끝까지 멈춘다
+        return null;
+      });
       // 알레르기 재료가 새로 생기지 않고, 사야 할 재료가 줄었을 때만 바꾼다
       if (retry && retry.hits.length <= hits.length && retry.recipe.ingredients.filter((i) => i.status === "buy").length < buy.length) {
         ({ recipe, hits } = retry);
@@ -210,4 +227,4 @@ async function generateRecipe(body, { apiKey, chatImpl = chat, profile = null } 
   return result;
 }
 
-module.exports = { generateRecipe, normalizeRecipe, validateRequest, ingredientStatus, sameIngredient, buildUserPrompt, BASIC_SEASONINGS, TEXT_MODEL, CUISINES, MAX_MINUTES, DIFFICULTIES };
+module.exports = { generateRecipe, normalizeRecipe, validateRequest, ingredientStatus, sameIngredient, buildUserPrompt, BASIC_SEASONINGS, TEXT_MODEL, CUISINES, MAX_MINUTES, DIFFICULTIES, RECIPE_LIMITS };
