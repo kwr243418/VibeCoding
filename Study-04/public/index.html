@@ -1,0 +1,234 @@
+<!-- 작성: 2026-12-14 19:08 / 수정: 2026-12-15 01:37 (2단계 조건 패널·레시피 카드), 2026-12-15 01:49 (3단계 프로필·내 레시피 화면) -->
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>냉장고 레시피</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 상단 바 -->
+  <header class="topbar">
+    <h1 class="logo"><button type="button" class="logo-button" id="homeButton">🧊 냉장고 레시피</button></h1>
+    <nav class="topnav" id="topnav" hidden>
+      <div class="profile-menu-wrap">
+        <button type="button" class="btn btn-ghost btn-small" id="profileButton" aria-haspopup="menu" aria-expanded="false">
+          <span aria-hidden="true">👤</span> <span id="profileName"></span>
+        </button>
+        <div class="profile-menu" id="profileMenu" role="menu" hidden>
+          <button type="button" role="menuitem" data-action="switch">프로필 바꾸기</button>
+          <button type="button" role="menuitem" data-action="settings">설정</button>
+          <button type="button" role="menuitem" data-action="new">새 프로필</button>
+        </div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-small" id="savedNavButton">📒 내 레시피</button>
+    </nav>
+  </header>
+
+  <main class="container">
+   <!-- ───── 메인 화면 (1·2단계) ───── -->
+   <div class="screen" id="mainScreen">
+    <!-- 1. 사진 올리기 -->
+    <section class="card" id="uploadSection">
+      <h2 class="card-title">냉장고 사진 올리기</h2>
+      <p class="card-desc">냉장고나 식재료 사진을 올리면 AI가 재료를 찾아 줘요.</p>
+
+      <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="사진 고르기 또는 끌어다 놓기">
+        <img id="previewImage" class="preview" alt="올린 사진 미리보기" hidden>
+        <div class="dropzone-empty" id="dropzoneEmpty">
+          <span class="dropzone-icon" aria-hidden="true">📷</span>
+          <strong>여기를 눌러 사진을 고르거나</strong>
+          <span>사진을 끌어다 놓으세요</span>
+          <small>JPG · PNG · WebP, 20MB 이하</small>
+        </div>
+      </div>
+
+      <!-- 파일 입력: 일반 선택 / 카메라 바로 촬영 -->
+      <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp" hidden>
+      <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+
+      <div class="actions">
+        <button type="button" class="btn btn-ghost camera-only" id="cameraButton">카메라로 찍기</button>
+        <button type="button" class="btn btn-ghost" id="resetButton" hidden>다른 사진으로 다시</button>
+        <button type="button" class="btn btn-primary" id="recognizeButton" disabled>재료 인식하기</button>
+      </div>
+
+      <p class="message error" id="errorMessage" role="alert" hidden></p>
+      <p class="message loading" id="loadingMessage" hidden><span class="spinner" aria-hidden="true"></span>재료를 찾는 중…</p>
+    </section>
+
+    <!-- 2. 인식 결과 -->
+    <section class="card" id="resultSection" hidden>
+      <h2 class="card-title">찾은 재료 <span class="count" id="ingredientCount"></span></h2>
+      <p class="card-desc">잘못 찾은 재료는 ×로 지우고, 이름을 누르면 고칠 수 있어요.</p>
+      <p class="message note" id="noteMessage" hidden></p>
+      <p class="message empty" id="emptyMessage" hidden>재료를 찾지 못했어요. 더 밝고 가까운 사진으로 다시 시도해 주세요.</p>
+
+      <ul class="chips" id="chipList"></ul>
+
+      <form class="add-form" id="addForm">
+        <input type="text" id="addInput" maxlength="30" placeholder="빠진 재료 추가 (예: 두부)" aria-label="추가할 재료 이름">
+        <button type="submit" class="btn btn-ghost">추가</button>
+      </form>
+
+      <div class="actions">
+        <button type="button" class="btn btn-primary" id="recipeButton" disabled>이 재료로 레시피 만들기</button>
+      </div>
+    </section>
+
+    <!-- 3. 레시피 조건과 결과 -->
+    <section class="card" id="recipeSection" hidden>
+      <h2 class="card-title">레시피 조건</h2>
+      <p class="card-desc">소금·후추·설탕·간장·식용유·다진 마늘·참기름·물은 집에 있다고 보고 계산해요.</p>
+      <p class="message warn" id="allergyNotice" role="status" hidden></p>
+      <p class="constraints" id="profileConstraints" hidden></p>
+
+      <form class="options" id="optionsForm">
+        <label class="field">
+          <span>인분</span>
+          <select id="optServings">
+            <option value="1">1인분</option>
+            <option value="2" selected>2인분</option>
+            <option value="3">3인분</option>
+            <option value="4">4인분</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>조리 시간</span>
+          <select id="optMinutes">
+            <option value="15">15분 이내</option>
+            <option value="30" selected>30분 이내</option>
+            <option value="60">60분 이내</option>
+            <option value="">상관없음</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>요리 종류</span>
+          <select id="optCuisine">
+            <option selected>아무거나</option>
+            <option>한식</option>
+            <option>양식</option>
+            <option>중식</option>
+            <option>일식</option>
+          </select>
+        </label>
+        <label class="field toggle">
+          <input type="checkbox" id="optFridgeOnly">
+          <span>냉장고 재료만 사용</span>
+        </label>
+      </form>
+
+      <div class="actions">
+        <button type="button" class="btn btn-ghost" id="moreButton" hidden>다른 레시피 보기</button>
+        <button type="button" class="btn btn-primary" id="generateButton">레시피 만들기</button>
+      </div>
+
+      <p class="message error" id="recipeError" role="alert" hidden></p>
+      <p class="message loading" id="recipeLoading" hidden><span class="spinner" aria-hidden="true"></span>레시피를 만드는 중… (10~20초 걸려요)</p>
+    </section>
+
+    <div class="recipe-list" id="recipeList" aria-live="polite"></div>
+   </div>
+
+   <!-- ───── 프로필 선택 ───── -->
+   <div class="screen" id="profileScreen">
+    <section class="card">
+      <h2 class="card-title">누가 요리하나요?</h2>
+      <p class="card-desc">프로필마다 알레르기·싫어하는 재료·저장한 레시피가 따로 관리돼요.</p>
+      <div class="profile-list" id="profileList"></div>
+      <div class="actions">
+        <button type="button" class="btn btn-primary" id="newProfileButton">새 프로필</button>
+      </div>
+    </section>
+   </div>
+
+   <!-- ───── 프로필 만들기·설정 ───── -->
+   <div class="screen" id="settingsScreen">
+    <section class="card">
+      <h2 class="card-title" id="settingsTitle">프로필 만들기</h2>
+      <p class="card-desc">이름만 적어도 만들 수 있어요. 알레르기와 싫어하는 재료는 레시피를 만들 때 자동으로 빠져요.</p>
+      <form id="profileForm" novalidate>
+        <label class="field">
+          <span>이름</span>
+          <input type="text" id="profileNameInput" maxlength="20" placeholder="예: 엄마" autocomplete="off">
+        </label>
+
+        <fieldset class="fieldset">
+          <legend>알레르기</legend>
+          <div class="toggle-chips" id="allergyOptions"></div>
+          <ul class="chips small" id="customAllergyList"></ul>
+          <div class="inline-add">
+            <input type="text" id="customAllergyInput" maxlength="20" placeholder="기타 알레르기 (예: 키위)" aria-label="기타 알레르기">
+            <button type="button" class="btn btn-ghost" id="customAllergyAdd">추가</button>
+          </div>
+        </fieldset>
+
+        <fieldset class="fieldset">
+          <legend>싫어하는 재료</legend>
+          <ul class="chips small" id="dislikeList"></ul>
+          <div class="inline-add">
+            <input type="text" id="dislikeInput" maxlength="20" placeholder="예: 오이" aria-label="싫어하는 재료">
+            <button type="button" class="btn btn-ghost" id="dislikeAdd">추가</button>
+          </div>
+        </fieldset>
+
+        <fieldset class="fieldset">
+          <legend>기본 조건</legend>
+          <div class="options">
+            <label class="field"><span>인분</span>
+              <select id="defServings"><option value="1">1인분</option><option value="2" selected>2인분</option><option value="3">3인분</option><option value="4">4인분</option></select>
+            </label>
+            <label class="field"><span>조리 시간</span>
+              <select id="defMinutes"><option value="15">15분 이내</option><option value="30" selected>30분 이내</option><option value="60">60분 이내</option><option value="">상관없음</option></select>
+            </label>
+            <label class="field"><span>요리 종류</span>
+              <select id="defCuisine"><option selected>아무거나</option><option>한식</option><option>양식</option><option>중식</option><option>일식</option></select>
+            </label>
+          </div>
+        </fieldset>
+
+        <p class="message error" id="profileError" role="alert" hidden></p>
+        <div class="actions">
+          <button type="button" class="btn btn-danger" id="deleteProfileButton" hidden>프로필 지우기</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-ghost" id="cancelProfileButton">취소</button>
+          <button type="submit" class="btn btn-primary" id="saveProfileButton">저장</button>
+        </div>
+      </form>
+    </section>
+   </div>
+
+   <!-- ───── 내 레시피 ───── -->
+   <div class="screen" id="savedScreen">
+    <div id="savedListView">
+      <section class="card">
+        <h2 class="card-title">내 레시피 <span class="count" id="savedCount"></span></h2>
+        <input type="search" class="search" id="savedSearch" placeholder="제목이나 재료로 찾기" aria-label="저장한 레시피 검색">
+        <p class="message empty" id="savedEmpty" hidden></p>
+        <p class="message error" id="savedError" role="alert" hidden></p>
+      </section>
+      <div class="saved-list" id="savedList"></div>
+    </div>
+    <div id="savedDetailView" hidden>
+      <div class="actions start">
+        <button type="button" class="btn btn-ghost" id="savedBackButton">← 목록으로</button>
+      </div>
+      <div id="savedDetailCard"></div>
+      <section class="card">
+        <h3 class="card-title">메모</h3>
+        <textarea id="memoInput" maxlength="500" rows="4" placeholder="바꿔 본 재료나 맛 평가를 남겨 두세요 (500자까지)"></textarea>
+        <p class="memo-status" id="memoStatus" aria-live="polite"></p>
+        <h3 class="card-title">이때 쓴 재료</h3>
+        <p class="source-ingredients" id="sourceIngredients"></p>
+        <div class="actions">
+          <button type="button" class="btn btn-danger" id="deleteSavedButton">이 레시피 지우기</button>
+        </div>
+      </section>
+    </div>
+   </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
