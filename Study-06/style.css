@@ -1,0 +1,105 @@
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 48px 16px;
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
+  background: #f3f1ec;
+  color: #2b2b2b;
+}
+
+.card {
+  width: 100%;
+  max-width: 440px;
+  background: #fff;
+  border-radius: 16px;
+  padding: 28px 24px 20px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+}
+
+h1 { margin: 0; font-size: 1.6rem; }
+
+.summary { margin: 6px 0 20px; color: #888; font-size: 0.9rem; }
+
+.add-form { display: flex; gap: 8px; margin-bottom: 16px; }
+
+.add-form input {
+  flex: 1;
+  padding: 12px 14px;
+  border: 1.5px solid #ddd;
+  border-radius: 10px;
+  font-size: 1rem;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.add-form input:focus { border-color: #2f9e6e; }
+
+.add-form button {
+  padding: 0 18px;
+  border: none;
+  border-radius: 10px;
+  background: #2f9e6e;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.add-form button:hover { background: #268559; }
+
+.list { list-style: none; margin: 0; padding: 0; }
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 6px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.item input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: #2f9e6e;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.item label {
+  flex: 1;
+  cursor: pointer;
+  word-break: break-all;
+  transition: color 0.15s;
+}
+
+.item.done label { color: #aaa; text-decoration: line-through; }
+
+.delete-btn {
+  border: none;
+  background: none;
+  color: #bbb;
+  font-size: 1.2rem;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.delete-btn:hover { color: #e03131; background: #fff0f0; }
+
+.empty { text-align: center; color: #aaa; padding: 24px 0; margin: 0; }
+
+.footer { display: flex; justify-content: flex-end; margin-top: 12px; }
+
+.link-btn {
+  border: none;
+  background: none;
+  color: #888;
+  font-size: 0.85rem;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.link-btn:hover { color: #e03131; }
+.link-btn:disabled { visibility: hidden; }

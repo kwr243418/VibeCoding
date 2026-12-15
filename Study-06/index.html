@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>쇼핑 리스트</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="card">
+    <header>
+      <h1>🛒 쇼핑 리스트</h1>
+      <p id="summary" class="summary"></p>
+    </header>
+
+    <form id="add-form" class="add-form" autocomplete="off">
+      <input id="item-input" type="text" placeholder="살 물건을 입력하세요 (예: 우유)" maxlength="50" aria-label="새 아이템" />
+      <button type="submit">추가</button>
+    </form>
+
+    <ul id="list" class="list"></ul>
+    <p id="empty" class="empty">아직 아이템이 없어요. 위에서 추가해 보세요!</p>
+
+    <footer class="footer">
+      <button id="clear-done" type="button" class="link-btn">구매 완료 항목 지우기</button>
+    </footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
