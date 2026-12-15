@@ -1,10 +1,11 @@
-// 작성: 2026-12-15 18:18
+// 작성: 2026-12-15 18:18 / 수정: 2026-12-15 18:50 (D-1 어미 뒤 존댓말 "요" 경계 인정, D-4 제로폭 문자 제거) / 수정: 2026-12-15 18:57 (N-2 제로폭 제거 범위에서 ZWNJ·ZWJ 제외, 이모지 결합 보존) / 수정: 2026-12-15 18:58 (N-3 AI가 낮춘 verified:false를 서버가 true로 덮어쓰지 않게)
 // 사전 기반 양방향 치환 + 번역 요청 처리 (PRD_step2 6장·7.1~7.4, backend.md 4장)
 const { ApiError } = require("./http");
 
 // type별 match 기본값
 const DEFAULT_MATCH = { word: "start", ending: "end", interjection: "whole" };
 const MAX_CHAIN = 3; // 어미 연쇄로 이어 볼 최대 어미 수
+const POLITE = "요"; // end 어미 뒤에 붙어도 경계로 인정하는 존댓말 조각(바꾸지 않음)
 
 // AI 공개 오류 코드와 기본 문구 (ai 모듈이 message를 주면 그것을 쓴다)
 const AI_PUBLIC_CODES = ["AI_NO_KEY", "AI_RATE_LIMITED", "AI_TIMEOUT", "AI_UNAVAILABLE", "AI_BAD_OUTPUT"];
@@ -51,18 +52,25 @@ function group(keys) {
   return map;
 }
 
-// 위치 j에서 시작하는 end 어미 키가 있고, 그 어미가 어절 경계에서 끝나는지(어미 연쇄 허용, 사용자 결정)
+// end 어미 키 k가 after에서 끝날 때 경계로 볼지: 어절 경계, 또는 존댓말 조각 "요" + 어절 경계(D-1, 사용자 결정)
+// "요"는 바꾸지 않고 그대로 둔다. 바뀐 말이 이미 "요"로 끝나면(라우→요 등) "요요"가 되므로 인정하지 않는다
+function endBoundaryOk(text, after, k) {
+  if (isBoundaryAt(text, after)) return true;
+  return text[after] === POLITE && isBoundaryAt(text, after + 1) && !k.replacement.endsWith(POLITE);
+}
+
+// 위치 j에서 시작하는 end 어미 키가 있고, 그 어미가 어절 경계(또는 "요"+경계)에서 끝나는지(어미 연쇄 허용, 사용자 결정)
 function endChainOk(text, j, map, depth) {
   if (depth > MAX_CHAIN || j >= text.length || !isHangul(text[j - 1])) return false;
   for (const k of map.get(text[j]) || []) {
     if (k.match !== "end" || !text.startsWith(k.key, j)) continue;
     const after = j + k.key.length;
-    if (isBoundaryAt(text, after) || endChainOk(text, after, map, depth + 1)) return true;
+    if (endBoundaryOk(text, after, k) || endChainOk(text, after, map, depth + 1)) return true;
   }
   return false;
 }
 
-// 경계 규칙: start = 앞이 경계, end = 앞에 한글·뒤가 경계(또는 다른 end 어미가 이어져 경계로 끝남), whole = 앞뒤 경계, any = 제한 없음
+// 경계 규칙: start = 앞이 경계, end = 앞에 한글·뒤가 경계 또는 "요"+경계(또는 다른 end 어미가 이어져 경계로 끝남), whole = 앞뒤 경계, any = 제한 없음
 function boundaryOk(text, i, k, map) {
   const after = i + k.key.length;
   const beforeB = isBoundaryAt(text, i - 1);
@@ -71,7 +79,7 @@ function boundaryOk(text, i, k, map) {
     case "start":
       return beforeB;
     case "end":
-      return i > 0 && isHangul(text[i - 1]) && (afterB || endChainOk(text, after, map, 1));
+      return i > 0 && isHangul(text[i - 1]) && (endBoundaryOk(text, after, k) || endChainOk(text, after, map, 1));
     case "whole":
       return beforeB && afterB;
     default:
@@ -131,7 +139,7 @@ function dictTranslate(text, direction, matchers) {
   };
 }
 
-// 입력 검사: text(NFC, 줄바꿈·탭 외 제어 문자 제거, 앞뒤 공백 제거, 1~200자), direction, useAI
+// 입력 검사: text(NFC, 줄바꿈·탭 외 제어 문자·제로폭 문자(ZWNJ·ZWJ 제외) 제거, 앞뒤 공백 제거, 1~200자), direction, useAI
 function validateTranslateInput(body, maxChars) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new ApiError(400, "BAD_REQUEST", "요청 형식이 올바르지 않아요. 페이지를 새로고침한 뒤 다시 시도해 주세요.");
@@ -140,7 +148,7 @@ function validateTranslateInput(body, maxChars) {
   if (body.direction !== "d2s" && body.direction !== "s2d") throw new ApiError(400, "BAD_REQUEST", "번역 방향을 다시 골라 주세요.");
   if (body.useAI !== undefined && typeof body.useAI !== "boolean") throw new ApiError(400, "BAD_REQUEST", "요청 형식이 올바르지 않아요. 페이지를 새로고침한 뒤 다시 시도해 주세요.");
   // eslint-disable-next-line no-control-regex
-  const text = body.text.normalize("NFC").replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, "").trim();
+  const text = body.text.normalize("NFC").replace(/[\u0000-\u0008\u000B-\u001F\u007F\u200B\u200E\u200F\u2060\uFEFF]/g, "").trim();
   if (!text) throw new ApiError(400, "EMPTY_TEXT", "문장을 입력해 주세요.");
   if ([...text].length > maxChars) throw new ApiError(400, "TEXT_TOO_LONG", `${maxChars}자 이하로 입력해 주세요.`);
   return { text, direction: body.direction, useAI: body.useAI !== false };
@@ -153,14 +161,14 @@ function toAiError(err) {
   return { code, message: msg };
 }
 
-// AI 결과의 verified는 서버가 사전에서 다시 붙인다(AI가 verified를 주장하지 못하게)
+// AI 결과의 verified는 서버가 사전에서 다시 붙인다(AI가 true를 주장하지 못하게, AI가 낮춘 false는 유지)
 function attachVerified(ai, entryById) {
   if (!Array.isArray(ai.changes)) return { ...ai, changes: [] };
   return {
     ...ai,
     changes: ai.changes.map((c) => {
       const entry = c && typeof c.entryId === "string" ? entryById.get(c.entryId) : null;
-      return { ...c, entryId: entry ? entry.id : null, verified: entry ? entry.verified === true : false };
+      return { ...c, entryId: entry ? entry.id : null, verified: entry ? entry.verified === true && c.verified !== false : false };
     }),
   };
 }

@@ -1,4 +1,4 @@
-// 작성: 2026-12-15 18:14
+// 작성: 2026-12-15 18:14 / 수정: 2026-12-15 18:50 (D-6 사전 근거 판정에 가운데 표현·관련 항목 조합 인정, D-7 일반 Error의 내부 코드 변환) / 수정: 2026-12-15 18:58 (N-3 여러 항목을 묶은 사전 변경은 쓰인 항목이 모두 검증됐을 때만 verified)
 // AI 문장 번역(PRD F1-4): 관련 사전 항목을 근거로 넣어 LLM에 번역을 맡기고, 출력을 서버가 다시 검사한다.
 // 서버가 부르는 유일한 함수 translateWithAI를 내보낸다(PRD_step2 7.3 계약).
 // 로그에는 모델·내부 코드·finish_reason·토큰 수만 남기고 입력 원문·키는 남기지 않는다.
@@ -152,18 +152,52 @@ function extractJson(content) {
   }
 }
 
-// 사전 항목과 from/to가 맞는지: 같거나, 앞부분(단어)·뒷부분(어미)만 다르고 붙은 글자가 양쪽에서 같으면 맞다고 본다
-function matchesEntry(from, to, entry, direction) {
+// 사전 항목과 from/to가 맞는지(D-6 수정): from을 "그대로 둔 글자"와 "이번에 넣은 관련 항목의 원문 쪽 표현"으로 나눠
+// 표현마다 그 항목의 결과 쪽 표현으로 바꿨을 때 to와 정확히 같아지는 나눔이 하나라도 있고,
+// 그 나눔에 주장한 항목(entry)이 한 번 이상 쓰였을 때만 맞다고 본다. 예: 좋+당께(d023)+라우(관련 항목) → 좋+다니까+요.
+// 그대로 둔 글자는 양쪽이 같아야 하므로 사전에 없는 바뀜이 끼면 맞지 않고(→ "ai"로 낮춤), 환각 방지는 그대로다.
+function matchesEntry(from, to, entry, direction, related = []) {
+  return matchEntryDetail(from, to, entry, direction, related).ok;
+}
+
+// N-3 수정: 맞는지(ok)와 함께 검증 여부(verified)도 계산한다.
+// verified는 맞는 나눔이 하나 이상 있고, 맞는 나눔 "모두"가 검증된 항목만 썼을 때만 true(가장 보수적으로 판단).
+// 즉 미검증 항목을 하나라도 쓰는 맞는 나눔이 있으면 false.
+function matchEntryDetail(from, to, entry, direction, related = []) {
+  const NO = { ok: false, verified: false };
   const target = targetKey(entry, direction);
-  if (typeof target !== "string" || !target) return false;
-  return sourceKeys(entry, direction).some((key) => {
-    if (from === key && to === target) return true;
-    // 단어 + 조사: "키조사" ↔ "결과조사"
-    if (from.startsWith(key) && to.startsWith(target) && from.slice(key.length) === to.slice(target.length)) return true;
-    // 어간 + 어미: "어간키" ↔ "어간결과"
-    if (from.endsWith(key) && to.endsWith(target) && from.slice(0, -key.length) === to.slice(0, -target.length)) return true;
-    return false;
-  });
+  if (typeof target !== "string" || !target) return NO;
+  // 바꿀 수 있는 표현 목록: 주장한 항목 + 관련 항목(원문 쪽 → 결과 쪽, 둘 다 비어 있지 않은 것만)
+  const rules = [];
+  for (const e of [entry, ...(Array.isArray(related) ? related : [])]) {
+    const t = targetKey(e, direction);
+    if (typeof t !== "string" || !t) continue;
+    const main = e === entry || e?.id === entry.id;
+    // 주장한 항목과 같은 id면 주장한 항목의 verified를 따른다
+    const verified = main ? entry.verified === true : e?.verified === true;
+    for (const k of sourceKeys(e, direction)) rules.push({ key: k.normalize("NFC"), target: t.normalize("NFC"), main, verified });
+  }
+  if (!rules.some((r) => r.main)) return NO;
+  // 위치 (i, j)에서 끝까지 맞추되, 끝났을 때 used(주장한 항목 사용)가 참이고 bad(미검증 항목 사용)가 wantBad와 같아지는 나눔이 있는지
+  const memo = new Map();
+  const go = (i, j, used, bad, wantBad) => {
+    if (i === from.length) return j === to.length && used && bad === wantBad;
+    const k = `${i},${j},${used ? 1 : 0},${bad ? 1 : 0},${wantBad ? 1 : 0}`;
+    if (memo.has(k)) return memo.get(k);
+    let ok = false;
+    // 관련 항목 표현으로 바꾸기
+    for (const r of rules) {
+      if (from.startsWith(r.key, i) && to.startsWith(r.target, j) &&
+          go(i + r.key.length, j + r.target.length, used || r.main, bad || !r.verified, wantBad)) { ok = true; break; }
+    }
+    // 글자 하나 그대로 두기
+    if (!ok && j < to.length && from[i] === to[j]) ok = go(i + 1, j + 1, used, bad, wantBad);
+    memo.set(k, ok);
+    return ok;
+  };
+  const anyUnverified = go(0, 0, false, false, true);
+  const allVerifiedExists = go(0, 0, false, false, false);
+  return { ok: anyUnverified || allVerifiedExists, verified: allVerifiedExists && !anyUnverified };
 }
 
 // 모델 content → 결과 객체. 실패면 AiError(EMPTY_OUTPUT | BAD_OUTPUT)
@@ -193,9 +227,11 @@ function validateOutput(content, { text, direction, related }) {
     // 사전 근거 판정: 모델이 dictionary라고 해도 이번에 넣은 항목과 표현이 맞을 때만 인정
     const id = typeof c.id === "string" ? c.id.trim() : null;
     const entry = c.source === "dictionary" && id ? relatedById.get(id) : null;
-    const isDict = Boolean(entry && matchesEntry(from, to, entry, direction));
+    // N-3: verified는 그 나눔에 쓰인 모든 항목이 검증됐을 때만 true
+    const m = entry ? matchEntryDetail(from, to, entry, direction, related) : null;
+    const isDict = Boolean(m && m.ok);
     const item = isDict
-      ? { from, to, source: "dictionary", entryId: entry.id, verified: entry.verified === true }
+      ? { from, to, source: "dictionary", entryId: entry.id, verified: m.verified }
       : { from, to, source: "ai", entryId: null, verified: false };
     const dedupeKey = `${item.from}\u0000${item.to}\u0000${item.entryId}`;
     if (seen.has(dedupeKey)) continue;
@@ -219,7 +255,7 @@ async function attempt(cfg, messages, ctx, { apiKey, signal, chatImpl, timeoutMs
   } catch (err) {
     // 바깥 signal이 끊겼으면 원인에 관계없이 중단으로 본다(서버 22초 상한이면 TIMEOUT)
     if (signal?.aborted) throw abortFromSignal(signal);
-    if (err instanceof AiError || (err && typeof err.code === "string" && (err.code in PUBLIC_ERRORS))) throw err;
+    if (err instanceof AiError || (err && typeof err.code === "string" && Object.hasOwn(PUBLIC_ERRORS, err.code))) throw err;
     console.warn(`[ai/translate] ${cfg.model} 예상 못 한 호출 오류: ${String(err?.message || err).slice(0, 200)}`);
     throw new AiError("UPSTREAM", "예상 못 한 오류");
   }
@@ -287,7 +323,9 @@ async function translateWithAI({ text, direction, dictResult, entries } = {}, { 
     return result(out, FALLBACK_MODEL.model, true);
   } catch (err) {
     // 내부 코드 → 공개 코드로 바꿔 던진다. 모르는 예외는 AI_UNAVAILABLE
-    const internal = err instanceof AiError ? err.code : (signal?.aborted ? abortFromSignal(signal).code : "UNKNOWN");
+    // D-7 수정: AiError가 아니어도 err.code가 알려진 내부 코드면 그대로 쓴다(시험용 주입 오류 등)
+    const known = err && typeof err.code === "string" && Object.hasOwn(PUBLIC_ERRORS, err.code);
+    const internal = err instanceof AiError || known ? err.code : (signal?.aborted ? abortFromSignal(signal).code : "UNKNOWN");
     if (internal === "UNKNOWN" || internal === "BAD_INPUT") {
       console.warn(`[ai/translate] 내부 오류(${internal}): ${String(err?.message || err).slice(0, 200)}`);
     }
@@ -305,5 +343,5 @@ module.exports = {
   PROMPT_VERSION,
   LABEL,
   // 시험용
-  _internal: { cleanText, selectRelatedEntries, buildMessages, validateOutput, matchesEntry, toPublicError, PROMPT },
+  _internal: { cleanText, selectRelatedEntries, buildMessages, validateOutput, matchesEntry, matchEntryDetail, toPublicError, PROMPT },
 };

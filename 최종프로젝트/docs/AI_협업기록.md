@@ -166,3 +166,27 @@
   - 뜻이 거의 같은 보기 쌍(매우/굉장히, 다니까/라니까/으니까 등)이 퀴즈에 같이 나오면 헷갈림.
 - 내 검토·판단:
 - 결과: 성공 (40개 모두 출처 있음, 형식·퀴즈 검사 통과. 단, 목포 고유 여부와 사투리 정확성은 사용자 검증 필요)
+
+### [5] 2026-12-15 19:04 — 4-1단계 번역 기능 구현
+- 내 요청(원문): "응, 기본안대로 4단계 번역 진행해줘" / (QA 결함 질문 답) D-1 "규칙 고침 (Recommended)", 나머지 "전부 고침"
+- 담당 서브에이전트 / 사용한 MCP: backend-developer, ai-engineer, frontend-developer(구현·결함 수정), qa-engineer(QA 3회), product-manager(문서 정리) / Context7(OpenRouter reasoning·오류 형식 확인), Playwright(메인 Claude가 실제 서버로 화면 확인·스크린샷)
+- AI가 한 일:
+  - 3단계 질문 3개는 사용자 답에 따라 기본안 확정(어미 연쇄 허용, 헷갈리는 보기 쌍 금지, verified 모드 오답은 전체 사전에서).
+  - Context7로 OpenRouter `reasoning`(effort / max_tokens / enabled 중 하나, exclude) 설정과 429 오류 응답 형식을 확인해 ai-engineer에게 전달.
+  - 구현(세 명 동시): backend — `server.js`, `lib/config.js`, `lib/http.js`, `lib/dictionary.js`, `lib/translate.js`(사전 양방향 치환, 어미 연쇄, 보안·오류 처리). ai — `lib/ai/models.js`, `openrouter.js`, `translate.js`(기본 muse-ember 12초 + 대체 nemotron, 전체 20초, 출력 검증). frontend — `public/index.html`, `style.css`, `app.js`, `favicon.svg`(번역 탭, 하이라이트, 접근성).
+  - 메인 Claude가 실제 서버·실제 키로 Playwright 확인(d2s, 이후 s2d), 스크린샷 저장.
+  - QA 1차: 결함 7개(보통 2, 낮음 5) → 사용자 결정에 따라 모두 수정 → QA 재확인: 7개 해결, 수정으로 새 결함 3개(N-1~N-3, 낮음) → 수정 → QA 재확인 2: 모두 해결, 회귀 없음, 완료 기준 통과. 새로 찾은 N-4(낮음)는 고치는 일이 반복되지 않도록 보류.
+  - 실제 OpenRouter 호출: 이번 단계 약 5회(ai-engineer 2, frontend 1, 메인 Playwright 2). 오늘 누적 약 15회. QA는 모두 가짜 응답으로 시험.
+  - (실패·오류와 해결) 서브에이전트에 Playwright 도구를 주려고 `.claude/agents/frontend-developer.md`, `qa-engineer.md`의 tools 목록에 Playwright를 추가했으나 **세션에 반영되지 않아** 두 에이전트는 Playwright를 쓰지 못함. 대신 headless Chrome + CDP로 확인했고, Playwright 확인은 메인 Claude가 직접 함.
+  - (실패·오류와 해결) QA의 키 입력 도우미가 Enter에 `\r`을 넣지 않아 "로딩 중 Enter" 시험이 실제로 제출되지 않은 상태를 봤을 수 있음을 frontend-developer가 발견 → 고친 도우미로 다시 시험해 통과.
+  - (정정) 기록 [4]에 한계로 적은 "갔는디라우→갔는디요"는 이번 단계 어미 연쇄 구현으로 해결되어 지금은 "갔는데요"가 됨.
+  - (실패·오류와 해결) N-3은 ai-engineer가 AI 모듈만 고쳐서는 해결되지 않는다고 보고(서버가 verified를 덮어씀). 메인이 서버 한 줄 + AI 모듈 수정 방안을 정해 두 담당에게 나눠 맡기고, 서버를 거친 결과를 직접 확인.
+- 바꾼 파일: `server.js`, `lib/config.js`, `lib/http.js`, `lib/dictionary.js`, `lib/translate.js`, `lib/ai/models.js`, `lib/ai/openrouter.js`, `lib/ai/translate.js`, `public/index.html`, `public/style.css`, `public/app.js`, `public/favicon.svg`, `docs/QA_보고서.md`, `docs/screenshots/4-1_*.png`(6개), `PRD_step2.md`(D12~D15, 구현하며 정한 것), `ROADMAP.md`, `.claude/agents/frontend-developer.md`·`qa-engineer.md`(Playwright 도구 추가, 반영 안 됨), `docs/AI_협업기록.md`
+- 확신이 낮거나 내가 확인해야 할 것:
+  - 사전 치환의 알려진 한계: `아짐씨`→`아주머니씨`, `이것네`→`이겠네`, `한간디`→`한기에`, `그랑께요`→`그라니까요` 오탐, s2d `그런데요`·`그러니까요`는 그대로.
+  - AI 문장 번역의 사투리 정확성은 평가하지 않음(사전 밖 표현은 "AI 추정"으로 표시).
+  - 사투리→표준어 AI 응답이 8.9초까지 걸린 적 있음(12초 제한에 가까움).
+  - N-4(ZWJ·ZWNJ만 입력 시 빈 입력으로 처리 안 됨)는 보류.
+  - 사투리 데이터 검증은 아직 0개.
+- 내 검토·판단:
+- 결과: 성공 (완료 기준 통과, QA 결함 10개 해결. 단 Playwright를 서브에이전트에 주는 시도는 실패해 메인이 대신 확인)

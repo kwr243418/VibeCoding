@@ -1,4 +1,4 @@
-<!-- 작성: 2026-12-15 17:42 / 수정: 2026-12-15 17:51 (1단계 완료 반영, 2단계 승인 대기, PRD_step2 결정 기록·미정 사항 갱신) -->
+<!-- 작성: 2026-12-15 17:42 / 수정: 2026-12-15 17:51 (1단계 완료 반영, 2단계 승인 대기, PRD_step2 결정 기록·미정 사항 갱신) / 수정: 2026-12-15 18:50 (2·3·4-1단계 상태를 커밋 기준으로 갱신, 4-1 QA 결함 수정 중, 일정 점검, 결정 D12~D15 추가) / 수정: 2026-12-15 18:57 (4-1 QA 재확인 결과 반영: 7건 해결, 새 결함 N-1~N-3 수정 중) -->
 # 목포 사투리 번역기 + 사투리 퀴즈 개발 일정
 
 > 마감: 2026-12-15 **23:59**(사용자 확정). 일정 작성 시각 17:42, 남은 시간 약 6시간 15분.
@@ -10,10 +10,10 @@
 |---|---|---|---|---|---|---|
 | 0 | 환경 점검, CLAUDE.md, 협업 기록 시작 | 메인 Claude | CLAUDE.md | 완료 (커밋 `2a777dd`) | — | 2026-12-15 17:14 |
 | 1 | PRD·일정 작성 | product-manager (Context7) | [PRD_step1.md](PRD_step1.md), ROADMAP.md | 완료 (커밋 `c60db43`) | 18:00 | 2026-12-15 17:42 |
-| 2 | 기술 설계: 폴더·API·데이터 형식 / AI 흐름·프롬프트 v1·모델 시험 2~3회·파인튜닝 검토 / 화면·레이아웃 → PRD_step2.md로 통합 | backend-developer, ai-engineer, frontend-developer → product-manager (Context7) | [PRD_step2.md](PRD_step2.md), docs/design/*.md, lib/ai/prompts/translate_v1.md | 승인 대기 (문서 작성됨 17:51, 사용자 질문 5개) | 18:40 | |
-| 3 | `.gitignore` 수정(`data/`→`/data/`) 후 사투리 데이터 초안 약 40개(단어·어미·감탄사) + 결과 한마디 4개 이상, 모두 `verified: false`, 검증 목록 | ai-engineer, backend-developer | lib/data/dialect.json, docs/검증목록.md (형식: PRD_step2 5장) | 예정 | 19:10 | |
-| 3-검증 | **사용자 직접 검증** (`verified: true`로 바꾸기). 4-1 구현과 동시에 진행 | 사용자 | 데이터 파일 | 예정 | 20:30 (늦어도 22:00) | |
-| 4-1 | 번역 구현: 서버 뼈대 + 사전 기반 번역(Must) + LLM 번역(Should) + 화면, QA | backend-developer, ai-engineer, frontend-developer → qa-engineer (Playwright) | server.js, lib/, lib/ai/, public/ | 예정 | 20:20 | |
+| 2 | 기술 설계: 폴더·API·데이터 형식 / AI 흐름·프롬프트 v1·모델 시험 2~3회·파인튜닝 검토 / 화면·레이아웃 → PRD_step2.md로 통합 | backend-developer, ai-engineer, frontend-developer → product-manager (Context7) | [PRD_step2.md](PRD_step2.md), docs/design/*.md, lib/ai/prompts/translate_v1.md | 완료 (커밋 `4c86b88`, 질문 5개 모두 기본안) | 18:40 | 2026-12-15 17:52 |
+| 3 | `.gitignore` 수정(`data/`→`/data/`) 후 사투리 데이터 초안 약 40개(단어·어미·감탄사) + 결과 한마디 4개 이상, 모두 `verified: false`, 검증 목록 | ai-engineer, backend-developer | lib/data/dialect.json, docs/검증목록.md (형식: PRD_step2 5장) | 완료 (커밋 `3b774e6`, 항목 40개·한마디 4개 모두 `verified:false`) | 19:10 | 2026-12-15 18:09 |
+| 3-검증 | **사용자 직접 검증** (`verified: true`로 바꾸기). 4-1 구현과 동시에 진행 | 사용자 | 데이터 파일 | 진행 여부 미확인 (18:50 현재 `verified:true` 0개) | 20:30 (늦어도 22:00) | |
+| 4-1 | 번역 구현: 서버 뼈대 + 사전 기반 번역(Must) + LLM 번역(Should) + 화면, QA | backend-developer, ai-engineer, frontend-developer → qa-engineer (Playwright) | server.js, lib/, lib/ai/, public/ | **QA 새 결함 수정 중** (구현·QA 커밋 `d4fb0c7` 18:49. 결함 7건 수정, 18:56 재확인에서 D-1~D-7 해결. 새 결함 N-1~N-3(낮음) 수정 중, PRD_step2 "구현하며 정한 것". 수정분 미커밋) | 20:20 | |
 | 4-2 | 사전 구현 + QA | backend-developer, frontend-developer → qa-engineer | lib/, public/ | 예정 | 20:50 | |
 | 4-3 | 퀴즈 구현(10문제, 4지선다, 점수, 결과 한마디) + QA | backend-developer, frontend-developer → qa-engineer | lib/, public/ | 예정 | 21:40 | |
 | 4-4 | 오답 노트 구현(localStorage, 다시 보기·다시 풀기) + QA | frontend-developer → qa-engineer | public/ | 예정 | 22:10 | |
@@ -21,11 +21,18 @@
 | 6 | 제출 준비: README.md, 협업 기록 점검, 최종 정리 자료 개요, 루트 README 표 한 줄 | product-manager (+ 메인 Claude) | README.md | 예정 | 23:20 | |
 | 여유 | 늦어진 단계 흡수, 최종 커밋·제출 | — | — | — | 23:20~23:59 (39분) | |
 
+## 일정 점검 (2026-12-15 18:50)
+- 계획보다 약 1시간 빠름: 2단계 17:52(목표 18:40), 3단계 18:09(목표 19:10), 4-1 구현·QA 18:49(목표 20:20).
+- 4-1 결함 수정은 19:20까지 끝내고 재확인(qa-engineer) 후 승인받는다. 그래도 4-1 목표(20:20)보다 1시간 앞선다. 남는 시간은 5단계 QA·6단계 제출 준비 여유로 돌리고, 새 기능은 넣지 않는다.
+- 늦어진 단계 없음. 나머지 목표 시각(4-2 20:50, 4-3 21:40, 4-4 22:10, 5 22:50, 6 23:20)은 그대로 둔다.
+- 주의: 사용자 검증(3-검증)이 아직 0개. 20:30까지 10개 미만이면 퀴즈는 전체 + "검증 전 데이터" 띠로 시연(위험 요소 2번).
+
 ## 다음 할 일
-1. 사용자: PRD_step2.md 12장 질문 5개 답변(답이 없으면 기본안), 2단계 승인.
-2. 메인 Claude: 2단계 커밋(`[2단계 기술 설계] PRD_step2·설계안 3개·프롬프트 v1`), 협업 기록 추가. `.env.example`의 미커밋 변경도 함께 확인.
-3. 3단계 첫 작업(backend-developer): `.gitignore`의 `data/`를 `/data/`로 바꾸고 `git check-ignore -v lib/data/dialect.json`이 아무것도 출력하지 않는지 확인. 지금 상태로는 데이터 파일이 커밋되지 않는다.
-4. 3단계(ai-engineer + backend-developer): PRD_step2 5장 스키마로 `lib/data/dialect.json`, `docs/검증목록.md` 작성.
+1. frontend-developer: N-1(사전 요청 10초 제한, 다른 문장 재제출 시 이전 요청 중단). backend-developer·frontend-developer: N-2(ZWJ·ZWNJ 유지). ai-engineer: N-3(묶음 변경은 쓰인 항목 모두 verified일 때만 검증됨).
+2. qa-engineer: N-1~N-3 재확인 → 메인이 `docs/QA_보고서.md`에 결과 추가 → 사용자 4-1 승인 → 커밋 `[4-1단계 번역] QA 결함 수정`.
+3. README 알려진 한계 후보(6단계): `그랑께요`→`그라니까요` 오탐, 어미 연쇄 4개 이상, s2d `그런데요`·`그러니까요` 불변.
+4. 사용자: 3-검증 시작(`docs/검증목록.md`). 퀴즈 verified 모드에는 10개 이상 필요.
+5. 4-2 사전 구현(backend-developer, frontend-developer).
 
 ## 위험 요소
 | 위험 | 대응 |
@@ -50,9 +57,14 @@
 - 2026-12-15 17:46 — 모델 시험(실제 호출 8회): 기본 `meta/muse-ember-1.1:free`(기대대로 2/2), 대체 `nvidia/nemotron-3.5-lightning:free`(reasoning 끔 필수, 모순 출력은 서버 검증으로 버림). gemma 2종·glm은 429로 비교 못 함. 사투리 정확성은 평가하지 않음.
 - 2026-12-15 17:46 — 파인튜닝 하지 않음(데이터 부족·OpenRouter 지원 미확인·마감).
 - 2026-12-15 17:51 — PRD_step2 확정: API 4개(결과 한마디 API 삭제 → 퀴즈 응답 `resultMessages`, 10점 환산), 하이라이트는 `segments`, id 필드는 `entryId`, 번역은 `useAI:false`→`useAI:true` 2번 호출, AI 오류는 내부 10개 → 공개 5개로 ai 모듈이 변환, `translateWithAI`는 `apiKey`를 인자로 받음, 시간 상한 20/22/25초. 상세는 PRD_step2 3장·11장.
+- 2026-12-15 18:10 — (사용자 기본안 승인, 3단계 끝) 어미 연쇄 허용: `end` 어미 뒤 다른 `end` 어미 최대 3개, 마지막이 어절 경계면 모두 치환(`MAX_CHAIN=3`). 4개 이상은 일부만 바뀜. PRD_step2 D12·7.1.
+- 2026-12-15 18:10 — (사용자 기본안 승인, 3단계 끝) 퀴즈 보기에 뜻이 거의 같은 쌍을 같이 내지 않음(D14). verified 모드에서도 오답 보기는 전체 사전에서 뽑음(D15). 4-3에서 구현.
+- 2026-12-15 18:30 — (사용자 결정, QA D-1) `end` 어미 뒤 존댓말 `요`+어절 경계를 경계로 인정, 어미만 바꾸고 `요` 유지(s2d `먹었는데요`→`먹었는디요`). PRD_step2 D13·7.1.
+- 2026-12-15 18:50 — QA D-2(문서 불일치) 해결: 위 세 결정을 PRD_step2 7.1·11장에 반영. 협업기록 [4]의 "갔는디라우→갔는디요" 한계 문구는 지금 구현(`갔는데요`)과 다름(협업기록은 메인 관리).
+
+- 2026-12-15 18:57 — QA 재확인(18:56) 반영: D13 구현 완료, 예외 "바뀐 말이 이미 `요`로 끝나면 경계 아님" 추가, `그랑께요` 오탐을 알려진 한계로. N-1~N-3 수정 방향을 PRD_step2 "구현하며 정한 것"에 기록.
 
 ## 미정 사항
-해결: 제출 시각(23:59), npm 사용 여부(내장 모듈만).
-1. PRD_step2 12장 질문 5개: verified 변경 후 재시작 / 퀴즈 verified-only 기준 10개 / 일반 퀴즈에서 맞히면 오답 노트에서 빼기 / 대체 모델 사용 / s2d 관련 항목 0개일 때 AI 호출.
-2. 사용자 직접 검증은 언제, 몇 개까지 가능한가? (퀴즈 "verified만" 원칙에는 10개 이상 필요)
-3. Should 항목 중 시간이 모자라면 가장 지키고 싶은 것은? 기본안: LLM 번역 > 오답 노트 다시 보기 > 다시 풀기 > 표준어→사투리.
+해결: 제출 시각(23:59), npm 사용 여부(내장 모듈만), PRD_step2 12장 질문 5개(모두 기본안), 어미 연쇄·`요` 경계(D12·D13), 퀴즈 보기 규칙(D14·D15).
+1. 사용자 직접 검증은 언제, 몇 개까지 가능한가? (퀴즈 "verified만" 원칙에는 10개 이상 필요)
+2. Should 항목 중 시간이 모자라면 가장 지키고 싶은 것은? 기본안: LLM 번역 > 오답 노트 다시 보기 > 다시 풀기 > 표준어→사투리.

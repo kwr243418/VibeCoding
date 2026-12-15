@@ -1,4 +1,4 @@
-// 작성: 2026-12-15 18:15 (4-1단계: 공통 틀 + 번역 탭)
+// 작성: 2026-12-15 18:15 (4-1단계: 공통 틀 + 번역 탭) / 수정: 2026-12-15 18:49 (QA D-3 포커스 유지·aria-disabled, D-4 서버와 같은 입력 정리·입력 오류 위치, D-5 NFC 글자 수, 사전 결과 안내 한 줄) / 수정: 2026-12-15 18:57 (QA N-1 로딩 중 다른 문장·방향 재제출 허용·사전 요청 10초 제한, N-2 ZWJ·ZWNJ 유지·글자 수를 정리 후 기준으로)
 "use strict";
 
 /* ===== 상수 ===== */
@@ -11,6 +11,9 @@ const MAX_TEXT = 200;
 
 // 브라우저 쪽 AI 요청 제한 시간 (서버 22초 + 여유)
 const AI_TIMEOUT_MS = 25000;
+
+// 브라우저 쪽 사전 요청 제한 시간 (응답이 없으면 연결 오류 안내)
+const DICT_TIMEOUT_MS = 10000;
 
 // 화면 문구
 const MSG = {
@@ -27,7 +30,16 @@ const MSG = {
   aiNoChanges: "AI가 바꾼 표현이 없어요.",
   offline: "서버에 연결하지 못했어요. 서버가 켜져 있는지 확인한 뒤 다시 시도해 주세요.",
   badResponse: "서버 응답을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+  dictHint: "사전 기반 결과는 표현을 글자 그대로 바꾼 것이라 어색할 수 있어요.",
 };
+
+// 서버가 입력 문제로 돌려주는 오류 코드 (결과 카드가 아니라 입력창 아래에 보임)
+const INPUT_ERROR_CODES = ["EMPTY_TEXT", "TEXT_TOO_LONG"];
+
+// 서버와 같은 정리 규칙: 제어 문자(줄바꿈·탭 제외)와 제로폭 문자(U+200B, U+200E, U+200F, U+2060, U+FEFF) 제거
+// U+200C(ZWNJ)·U+200D(ZWJ)는 이모지 결합에 쓰이므로 남긴다
+// eslint-disable-next-line no-control-regex
+const STRIP_CHARS = /[\u0000-\u0008\u000B-\u001F\u007F\u200B\u200E\u200F\u2060\uFEFF]/g;
 
 /* ===== 상태 (한 곳) ===== */
 
@@ -45,6 +57,7 @@ const state = {
     activeChange: null, // 강조 중인 바뀐 표현 번호(1부터)
     requestId: 0,
     controller: null,
+    pending: null, // 사전 결과를 기다리는 요청의 { text(정리 후), direction }
   },
 };
 
@@ -143,9 +156,14 @@ function countChars(text) {
   return [...text].length;
 }
 
-// 보내기 전 입력 검사 (서버처럼 앞뒤 공백 제거 후 1~200자)
+// 서버와 같은 순서로 입력 정리: NFC → 제어·제로폭 문자 제거 → 앞뒤 공백 제거
+function cleanText(text) {
+  return text.normalize("NFC").replace(STRIP_CHARS, "").trim();
+}
+
+// 보내기 전 입력 검사 (서버와 같은 정리 후 1~200자)
 function validateText(text) {
-  const trimmed = text.normalize("NFC").trim();
+  const trimmed = cleanText(text);
   if (trimmed === "") return MSG.emptyInput;
   if (countChars(trimmed) > MAX_TEXT) return MSG.tooLong;
   return "";
@@ -154,7 +172,7 @@ function validateText(text) {
 // 글자 수·입력 오류 표시 갱신
 function renderInput() {
   const t = state.translate;
-  const n = countChars(t.text);
+  const n = countChars(cleanText(t.text)); // 서버와 같은 정리(NFC·제어·제로폭 제거·앞뒤 공백) 뒤 셈
   const count = document.getElementById("t-count");
   count.textContent = n > MAX_TEXT ? `${n} / ${MAX_TEXT} · ${MSG.over}` : `${n} / ${MAX_TEXT}`;
   count.classList.toggle("is-over", n > MAX_TEXT);
@@ -170,8 +188,10 @@ function renderInput() {
     input.setAttribute("aria-describedby", "t-count");
   }
 
+  // 로딩 중에도 disabled는 쓰지 않음 (포커스가 body로 사라지지 않게). 중복 제출은 runTranslate에서 무시
   const submit = document.getElementById("t-submit");
-  submit.disabled = t.status === "loading";
+  if (t.status === "loading") submit.setAttribute("aria-disabled", "true");
+  else submit.removeAttribute("aria-disabled");
   submit.textContent = t.status === "loading" ? MSG.translating : "번역";
 }
 
@@ -268,6 +288,8 @@ function renderDictCard() {
         const unverified = changes.filter((c) => c.verified !== true).length;
         if (unverified > 0) frag.append(el("p", "warn-line", `검증 전 표현이 ${unverified}개 있어요.`));
         frag.append(buildChangeList(changes));
+        // 바뀐 표현이 있을 때만: 글자 그대로 바꾼 결과라는 안내
+        frag.append(el("p", "muted dict-hint", MSG.dictHint));
       }
     }
   }
@@ -348,6 +370,9 @@ function aiIdleState() {
 async function runTranslate() {
   const t = state.translate;
 
+  // 사전 결과를 기다리는 중 같은 문장(정리 후)·같은 방향이면 중복 제출 무시. 다르면 이전 요청을 끊고 새로 보냄
+  if (t.status === "loading" && t.pending && t.pending.text === cleanText(t.text) && t.pending.direction === t.direction) return;
+
   // 이전 요청 끊기 + 번호 올리기 (늦게 온 응답은 번호로 버림)
   if (t.controller) t.controller.abort();
   const id = ++t.requestId;
@@ -363,6 +388,7 @@ async function runTranslate() {
     t.activeChange = null;
     t.ai = aiIdleState();
     t.controller = null;
+    t.pending = null;
     renderTranslate();
     document.getElementById("t-input").focus();
     return;
@@ -370,25 +396,53 @@ async function runTranslate() {
 
   const payload = { text: t.text, direction: t.direction };
   t.status = "loading";
+  t.pending = { text: cleanText(t.text), direction: t.direction };
   t.error = "";
   t.result = null;
   t.activeChange = null;
   t.ai = aiIdleState();
   renderTranslate();
 
-  // 1) 사전 기반 번역 (LLM 호출 없음)
+  // 1) 사전 기반 번역 (LLM 호출 없음, 브라우저 10초 제한)
+  let dictTimedOut = false;
+  const dictTimer = setTimeout(() => {
+    dictTimedOut = true;
+    controller.abort();
+  }, DICT_TIMEOUT_MS);
+
   let data;
   try {
     data = await api("/api/translate", { method: "POST", body: { ...payload, useAI: false }, signal: controller.signal });
   } catch (e) {
-    if (id !== t.requestId || controller.signal.aborted) return;
+    clearTimeout(dictTimer);
+    if (id !== t.requestId) return;
+    if (controller.signal.aborted && !dictTimedOut) return;
+    t.controller = null;
+    t.pending = null;
+    // 제한 시간 초과는 연결 오류로 안내 (다시 시도 버튼과 함께)
+    if (dictTimedOut) {
+      t.status = "error";
+      t.error = MSG.offline;
+      renderTranslate();
+      return;
+    }
+    // 입력 문제(빈 값·너무 김)는 입력창 아래 오류로, 결과 카드는 빈 상태로
+    if (INPUT_ERROR_CODES.includes(e.code)) {
+      t.status = "idle";
+      t.inputError = e.message || MSG.emptyInput;
+      renderTranslate();
+      document.getElementById("t-input").focus();
+      return;
+    }
     t.status = "error";
     t.error = e.message || MSG.badResponse;
     t.controller = null;
     renderTranslate();
     return;
   }
+  clearTimeout(dictTimer);
   if (id !== t.requestId) return;
+  t.pending = null;
   if (!data || !data.dictResult) {
     t.status = "error";
     t.error = MSG.badResponse;
@@ -501,7 +555,9 @@ function bindEvents() {
   const dictBody = document.getElementById("t-dict-body");
   dictBody.addEventListener("click", (e) => {
     if (e.target.closest("#t-retry")) {
+      // 다시 그리면 "다시 시도" 버튼이 사라지므로 포커스를 번역 버튼으로 옮김
       runTranslate();
+      document.getElementById("t-submit").focus();
       return;
     }
     const hl = e.target.closest(".hl-btn");
