@@ -1,4 +1,4 @@
-// 작성: 2026-12-15 18:15 (4-1단계: 공통 틀 + 번역 탭) / 수정: 2026-12-15 18:49 (QA D-3 포커스 유지·aria-disabled, D-4 서버와 같은 입력 정리·입력 오류 위치, D-5 NFC 글자 수, 사전 결과 안내 한 줄) / 수정: 2026-12-15 18:57 (QA N-1 로딩 중 다른 문장·방향 재제출 허용·사전 요청 10초 제한, N-2 ZWJ·ZWNJ 유지·글자 수를 정리 후 기준으로)
+// 작성: 2026-12-15 18:15 (4-1단계: 공통 틀 + 번역 탭) / 수정: 2026-12-15 18:49 (QA D-3 포커스 유지·aria-disabled, D-4 서버와 같은 입력 정리·입력 오류 위치, D-5 NFC 글자 수, 사전 결과 안내 한 줄) / 수정: 2026-12-15 18:57 (QA N-1 로딩 중 다른 문장·방향 재제출 허용·사전 요청 10초 제한, N-2 ZWJ·ZWNJ 유지·글자 수를 정리 후 기준으로) / 수정: 2026-12-15 19:22 (4-2단계: 사전 탭 검색·목록·상태)
 "use strict";
 
 /* ===== 상수 ===== */
@@ -33,6 +33,20 @@ const MSG = {
   dictHint: "사전 기반 결과는 표현을 글자 그대로 바꾼 것이라 어색할 수 있어요.",
 };
 
+// 사전 검색: 입력 후 자동 검색까지 기다리는 시간
+const DICT_DEBOUNCE_MS = 250;
+
+// 사전 항목 종류 → 화면 글자
+const TYPE_LABEL = { word: "단어", ending: "어미", interjection: "감탄사" };
+
+// 사전 탭 문구
+const DMSG = {
+  loading: "불러오는 중…",
+  noResult: "찾는 표현이 사전에 없어요. 다른 말로 검색해 보세요.",
+  noData: "사전 데이터가 아직 없어요.",
+  loadFail: "사전을 불러오지 못했어요.",
+};
+
 // 서버가 입력 문제로 돌려주는 오류 코드 (결과 카드가 아니라 입력창 아래에 보임)
 const INPUT_ERROR_CODES = ["EMPTY_TEXT", "TEXT_TOO_LONG"];
 
@@ -58,6 +72,19 @@ const state = {
     requestId: 0,
     controller: null,
     pending: null, // 사전 결과를 기다리는 요청의 { text(정리 후), direction }
+  },
+  dictionary: {
+    input: "", // 검색창에 지금 있는 글자
+    status: "idle", // "idle" | "loading" | "done" | "error"
+    query: "", // 마지막으로 결과를 받은(또는 보낸) 검색어 (앞뒤 공백 제거)
+    items: [], // 서버 items 그대로
+    count: 0,
+    total: 0,
+    error: "",
+    loaded: false, // 한 번이라도 결과를 받았는지 (처음 로딩 문구용)
+    requestId: 0,
+    controller: null,
+    timer: null, // 디바운스 타이머
   },
 };
 
@@ -147,6 +174,8 @@ function showTab(name, { focus = true } = {}) {
   }
   if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
   if (focus) document.querySelector("#panel-" + name + " .panel__title").focus();
+  // 사전 탭을 처음 열 때 전체 목록 불러오기
+  if (name === "dictionary" && state.dictionary.status === "idle") searchDictionary("");
 }
 
 /* ===== 번역: 입력 ===== */
@@ -502,6 +531,170 @@ async function runTranslate() {
   renderAiCard();
 }
 
+/* ===== 사전 탭 ===== */
+
+// 항목 카드 하나: 사투리(+다른 형태) · 종류 · 검증 배지 · 뜻 · 설명 · 예문 · 참고(접기)
+function buildEntryCard(item) {
+  const li = el("li", "card entry");
+
+  // 머리: 사투리 제목 + 종류 칩 + 검증 배지
+  const head = el("div", "entry__head");
+  head.append(el("h3", "entry__dialect", item.dialect));
+  const type = el("span", "chip", TYPE_LABEL[item.type] || item.type || "기타");
+  head.append(type, verifiedBadge(item.verified === true));
+  li.append(head);
+
+  // 다른 형태(aliases)
+  const aliases = Array.isArray(item.aliases) ? item.aliases.filter((a) => typeof a === "string" && a) : [];
+  if (aliases.length > 0) li.append(el("p", "muted small", "다른 형태: " + aliases.join(", ")));
+
+  // 뜻
+  const meaning = el("p", "entry__meaning");
+  meaning.append(el("span", "entry__label", "뜻: "), el("strong", null, item.standard));
+  li.append(meaning);
+
+  // 설명
+  if (item.explanation) li.append(el("p", null, item.explanation));
+
+  // 예문: 사투리 / 표준어
+  const examples = Array.isArray(item.examples) ? item.examples : [];
+  for (const ex of examples) {
+    if (!ex) continue;
+    const dl = el("dl", "example");
+    if (ex.dialect) dl.append(el("dt", null, "사투리"), el("dd", null, ex.dialect));
+    if (ex.standard) dl.append(el("dt", null, "표준어"), el("dd", null, ex.standard));
+    if (dl.childElementCount > 0) li.append(dl);
+  }
+
+  // 참고(출처·확신): 길어서 접어 둠. 빈 문자열이면 숨김
+  if (typeof item.note === "string" && item.note.trim() !== "") {
+    const details = el("details", "entry__note");
+    details.append(el("summary", null, "참고 (출처·확신)"), el("p", "small", item.note));
+    li.append(details);
+  }
+  return li;
+}
+
+// 결과 수 문구
+function dictCountText(d) {
+  if (d.status !== "done") return "";
+  if (d.total === 0) return "";
+  return d.query ? `'${d.query}' 검색 결과 ${d.count}개` : `전체 ${d.count}개`;
+}
+
+// 사전 탭 다시 그리기 (결과 수 + 목록 자리)
+function renderDictionary() {
+  const d = state.dictionary;
+  const body = document.getElementById("d-body");
+  const count = document.getElementById("d-count");
+
+  // 로딩 중에는 결과 수를 그대로 둬서 스크린 리더가 매 글자마다 읽지 않게 함
+  if (d.status !== "loading") {
+    const text = dictCountText(d);
+    if (count.textContent !== text) count.textContent = text;
+  }
+
+  if (d.status === "loading") {
+    body.setAttribute("aria-busy", "true");
+    // 처음 불러올 때만 로딩 문구. 검색 중에는 이전 목록을 흐리게 두어 깜빡임을 줄임
+    if (!d.loaded) body.replaceChildren(el("p", "empty", DMSG.loading));
+    body.classList.toggle("is-loading", d.loaded);
+    return;
+  }
+  body.removeAttribute("aria-busy");
+  body.classList.remove("is-loading");
+
+  const frag = document.createDocumentFragment();
+  if (d.status === "error") {
+    const block = el("div", "notice-block");
+    const box = notice(DMSG.loadFail, true);
+    if (d.error) box.querySelector("p").append(document.createElement("br"), d.error);
+    box.setAttribute("role", "alert");
+    const retry = el("button", "btn", "다시 시도");
+    retry.type = "button";
+    retry.id = "d-retry";
+    block.append(box, retry);
+    frag.append(block);
+  } else if (d.status === "done") {
+    if (d.total === 0) {
+      frag.append(el("p", "empty", DMSG.noData));
+    } else if (d.items.length === 0) {
+      frag.append(el("p", "empty", DMSG.noResult));
+    } else {
+      const ul = el("ul", "entry-list");
+      ul.setAttribute("aria-label", "사전 항목");
+      for (const item of d.items) ul.append(buildEntryCard(item));
+      frag.append(ul);
+    }
+  }
+  body.replaceChildren(frag);
+}
+
+// 사전 검색 요청 (이전 요청은 끊고, 늦게 온 응답은 번호로 버림)
+async function searchDictionary(rawQuery) {
+  const d = state.dictionary;
+  clearTimeout(d.timer);
+  d.timer = null;
+  const q = String(rawQuery).trim();
+
+  // 같은 검색어 결과가 이미 보이거나 불러오는 중이면 다시 보내지 않음
+  if (q === d.query && (d.status === "done" || d.status === "loading")) return;
+
+  if (d.controller) d.controller.abort();
+  const id = ++d.requestId;
+  const controller = new AbortController();
+  d.controller = controller;
+  d.query = q;
+  d.status = "loading";
+  d.error = "";
+  renderDictionary();
+
+  // 10초 안에 응답이 없으면 연결 오류로 안내
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, DICT_TIMEOUT_MS);
+
+  let data;
+  try {
+    const path = q ? "/api/dictionary?q=" + encodeURIComponent(q) : "/api/dictionary";
+    data = await api(path, { signal: controller.signal });
+  } catch (e) {
+    clearTimeout(timer);
+    if (id !== d.requestId) return;
+    if (controller.signal.aborted && !timedOut) return;
+    d.controller = null;
+    d.status = "error";
+    d.error = timedOut ? MSG.offline : e.message || MSG.badResponse;
+    renderDictionary();
+    return;
+  }
+  clearTimeout(timer);
+  if (id !== d.requestId) return;
+  d.controller = null;
+
+  if (!data || !Array.isArray(data.items)) {
+    d.status = "error";
+    d.error = MSG.badResponse;
+    renderDictionary();
+    return;
+  }
+  d.status = "done";
+  d.loaded = true;
+  d.items = data.items;
+  d.count = typeof data.count === "number" ? data.count : data.items.length;
+  d.total = typeof data.total === "number" ? data.total : data.items.length;
+  renderDictionary();
+}
+
+// 입력 후 250ms 동안 더 입력이 없으면 검색
+function scheduleDictionarySearch() {
+  const d = state.dictionary;
+  clearTimeout(d.timer);
+  d.timer = setTimeout(() => searchDictionary(d.input), DICT_DEBOUNCE_MS);
+}
+
 /* ===== 시작 ===== */
 
 // 서버 상태 확인: ai가 false면 AI 카드에 처음부터 안내 (실패해도 앱은 계속)
@@ -575,6 +768,28 @@ function bindEvents() {
     state.translate.activeChange = Number(hl.dataset.change);
     applyActiveChange();
   });
+
+  // 사전 검색창: 입력하면 디바운스 검색
+  document.getElementById("d-q").addEventListener("input", (e) => {
+    state.dictionary.input = e.target.value;
+    scheduleDictionarySearch();
+  });
+
+  // 사전 검색 폼 제출(Enter·검색 버튼): 바로 검색
+  document.getElementById("d-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    state.dictionary.input = document.getElementById("d-q").value;
+    searchDictionary(state.dictionary.input);
+  });
+
+  // 사전 오류의 다시 시도: 같은 검색어로 다시 요청, 포커스는 검색창으로
+  document.getElementById("d-body").addEventListener("click", (e) => {
+    if (!e.target.closest("#d-retry")) return;
+    const d = state.dictionary;
+    d.status = "idle";
+    document.getElementById("d-q").focus();
+    searchDictionary(d.input);
+  });
 }
 
 // 첫 화면: 주소 #hash의 탭(없으면 번역), 번역 탭 빈 상태, 서버 상태 확인
@@ -582,6 +797,7 @@ function init() {
   const checked = document.querySelector('input[name="direction"]:checked');
   state.translate.direction = checked ? checked.value : "d2s";
   state.translate.text = document.getElementById("t-input").value;
+  state.dictionary.input = document.getElementById("d-q").value;
   bindEvents();
   showTab(location.hash.slice(1) || "translate", { focus: false });
   renderTranslate();

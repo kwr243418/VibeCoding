@@ -1,4 +1,4 @@
-/* 작성: 2026-12-15 18:13 (4-1단계: 공통 틀 + 번역 탭) / 수정: 2026-12-15 18:49 (aria-disabled 버튼 모양, 사전 결과 안내 줄) */
+/* 작성: 2026-12-15 18:13 (4-1단계: 공통 틀 + 번역 탭) / 수정: 2026-12-15 18:49 (aria-disabled 버튼 모양, 사전 결과 안내 줄) / 수정: 2026-12-15 19:22 (4-2단계: 사전 탭 검색 폼·항목 카드·768px 2열) */
 
 /* 디자인 변수: 색·글꼴·간격·모서리·그림자 한 벌 */
 :root {
@@ -554,6 +554,151 @@ main.wrap {
 
   .card {
     padding: var(--space-6);
+  }
+}
+
+/* ===== 사전 탭 ===== */
+
+/* 검색 폼: 입력 칸 + 검색 버튼 한 줄 */
+.d-form {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+.d-form__row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.d-form__row .input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap);
+}
+
+.d-form__row .btn {
+  flex: none;
+}
+
+.d-count {
+  margin-bottom: var(--space-3);
+  color: var(--color-muted);
+  font-weight: 600;
+}
+
+.d-count:empty {
+  display: none;
+}
+
+/* 검색 중: 이전 목록을 흐리게 */
+.d-body.is-loading {
+  opacity: 0.6;
+}
+
+/* 항목 목록: 모바일 한 열 */
+.entry-list {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry-list .card {
+  margin-bottom: 0;
+}
+
+.entry {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+}
+
+.entry__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.entry__dialect {
+  font-size: 1.375rem;
+  line-height: 1.3;
+  margin-right: var(--space-1);
+}
+
+/* 종류 칩: 글자로 구분 */
+.chip {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-muted);
+  border-radius: 4px;
+  font-size: var(--fs-small);
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.entry__label {
+  color: var(--color-muted);
+}
+
+/* 예문: 사투리 / 표준어 두 줄 */
+.example {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: 4px;
+  background: var(--color-bg);
+}
+
+.example dt {
+  color: var(--color-muted);
+  font-size: var(--fs-small);
+  line-height: 1.6rem;
+}
+
+.example dd {
+  margin: 0;
+}
+
+/* 참고(출처·확신): 접어 두는 작은 글씨 */
+.entry__note summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--color-muted);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.entry__note summary::before {
+  content: "▸";
+  margin-right: var(--space-1);
+}
+
+.entry__note[open] summary::before {
+  content: "▾";
+}
+
+.entry__note summary::-webkit-details-marker {
+  display: none;
+}
+
+.entry__note p {
+  color: var(--color-muted);
+}
+
+/* 태블릿·PC: 사전 카드 2열 */
+@media (min-width: 768px) {
+  .entry-list {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .entry-list .card {
+    padding: var(--space-4);
   }
 }
 

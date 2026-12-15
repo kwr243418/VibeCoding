@@ -1,10 +1,10 @@
-// 작성: 2026-12-15 18:21
+// 작성: 2026-12-15 18:21 / 수정: 2026-12-15 19:07 (4-2 GET /api/dictionary 라우트 추가)
 // 목포 사투리 번역기 서버: 시작(설정·.env·데이터 읽기), 공통 검사, 라우팅, 정적 파일. 기능 로직은 lib/에 둔다.
 const http = require("http");
 const path = require("path");
 const config = require("./lib/config");
 const { ApiError, MESSAGES, sendJson, sendError, readJsonBody, checkApiRequest, serveStatic } = require("./lib/http");
-const { loadDictionary, DictionaryError, getEntries, countVerified } = require("./lib/dictionary");
+const { loadDictionary, DictionaryError, getEntries, countVerified, searchEntries } = require("./lib/dictionary");
 const { buildMatchers, runTranslate } = require("./lib/translate");
 
 // .env 읽기 (파일이 없어도 시작. 이미 있는 환경 변수는 덮어쓰지 않음. 키 값은 출력하지 않음)
@@ -85,9 +85,19 @@ async function handleTranslate(req, res) {
   sendJson(res, 200, result);
 }
 
-// /api 라우트 표 (사전·퀴즈는 다음 단계에서 추가)
+// GET /api/dictionary?q= — q 없으면 전체(데이터 순서), 0개도 200. q가 여러 개면 첫 값만 쓴다
+function handleDictionary(req, res) {
+  allow(req, "GET");
+  const q = new URL(req.url, "http://localhost").searchParams.get("q");
+  const result = searchEntries(ENTRIES, q, { maxChars: config.MAX_QUERY_CHARS });
+  if (result.error) throw new ApiError(400, "QUERY_TOO_LONG", `검색어는 ${config.MAX_QUERY_CHARS}자 이하로 입력해 주세요.`);
+  sendJson(res, 200, result);
+}
+
+// /api 라우트 표 (퀴즈는 다음 단계에서 추가)
 const ROUTES = {
   "/api/health": handleHealth,
+  "/api/dictionary": handleDictionary,
   "/api/translate": handleTranslate,
 };
 

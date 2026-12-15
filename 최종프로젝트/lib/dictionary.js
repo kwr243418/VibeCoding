@@ -1,4 +1,4 @@
-// 작성: 2026-12-15 18:15
+// 작성: 2026-12-15 18:15 / 수정: 2026-12-15 19:07 (4-2 사전 검색 searchEntries 추가)
 // 사투리 데이터 읽기·시작 검사·항목 조회 (PRD_step2 5장, backend.md 3.3)
 // 데이터는 시작 때 한 번 읽고 얼려 둔다. verified를 바꾸면 서버를 다시 켜야 반영된다.
 const fs = require("fs");
@@ -199,4 +199,30 @@ function countVerified(dict) {
   return dict.entries.filter((e) => e.verified === true).length;
 }
 
-module.exports = { loadDictionary, DictionaryError, getEntries, getEntry, countVerified };
+// 검색 비교용 정리: NFC + 모든 공백 제거 (띄어쓰기 차이 흡수, backend.md 2.3)
+function compact(v) {
+  return typeof v === "string" ? v.normalize("NFC").replace(/\s+/gu, "") : "";
+}
+
+// 항목별 검색 대상 문자열(dialect·aliases·standard) 색인. 얼린 항목이라 WeakMap에 둔다
+const searchCache = new WeakMap();
+function searchKeys(entry) {
+  let keys = searchCache.get(entry);
+  if (!keys) {
+    keys = [entry.dialect, ...entry.aliases, entry.standard].map(compact).filter(Boolean);
+    searchCache.set(entry, keys);
+  }
+  return keys;
+}
+
+// 사전 검색: q를 NFC·앞뒤 공백 정리 후 maxChars(코드 포인트) 초과면 { error: "QUERY_TOO_LONG" }.
+// 비었으면 전체, 아니면 dialect·aliases·standard 부분 일치(공백 무시). 결과는 데이터 순서 그대로
+function searchEntries(entries, q, { maxChars = 30 } = {}) {
+  const query = typeof q === "string" ? q.normalize("NFC").trim() : "";
+  if ([...query].length > maxChars) return { error: "QUERY_TOO_LONG" };
+  const needle = compact(query);
+  const items = needle ? entries.filter((e) => searchKeys(e).some((k) => k.includes(needle))) : entries.slice();
+  return { items, count: items.length, total: entries.length };
+}
+
+module.exports = { loadDictionary, DictionaryError, getEntries, getEntry, countVerified, searchEntries };
