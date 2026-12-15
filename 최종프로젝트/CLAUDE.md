@@ -1,4 +1,4 @@
-<!-- 작성: 2026-12-15 17:11 / 수정: 2026-12-15 17:14 (0단계: 목포 사투리 프로젝트 규칙·환경 요약 반영) -->
+<!-- 작성: 2026-12-15 17:11 / 수정: 2026-12-15 17:14 (0단계: 목포 사투리 프로젝트 규칙·환경 요약 반영), 2026-12-15 17:40 (Sequential Thinking 사용 중단, 마감 반영) -->
 # CLAUDE.md
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
@@ -24,7 +24,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - 단계: 0 환경 점검 → 1 PRD → 2 기술 설계 → 3 사투리 데이터 초안 → 4 기능 구현(번역 → 사전 → 퀴즈 → 오답노트) → 5 전체 QA → 6 제출 준비.
 - **단계마다 계획을 먼저 말하고, 끝나면 바꾼 파일과 사용자가 직접 확인할 방법을 알린 뒤, 사용자 승인을 받고 다음 단계로 넘어간다.**
 - 단계마다 git commit. 메시지 형식: `[단계명] 내용`(예: `[0단계 환경 점검] CLAUDE.md·협업기록 생성`). 커밋은 이 폴더의 파일만 대상으로 한다.
-- 1인 학생 프로젝트, 마감이 가깝다. "작고 확실하게 동작하는 것"을 우선하고, 요청하지 않은 기능은 추가하지 않고 제안만 한다.
+- 1인 학생 프로젝트, **마감은 2026-12-15 당일**(사용자 답변). "작고 확실하게 동작하는 것"을 우선하고, 요청하지 않은 기능은 추가하지 않고 제안만 한다.
 
 ## 서브에이전트 (`.claude/agents/`)
 
@@ -43,7 +43,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## MCP 사용 규칙
 
-- **Sequential Thinking**: PRD 작성, 기술 결정, 구조 설계처럼 판단이 필요한 단계에서 반드시 사용.
+- **Sequential Thinking**: 1단계 중 호출 오류가 나서 **사용자 결정으로 사용 중단**(2026-12-15). 판단이 필요한 단계는 메인 Claude가 직접 정리한다.
 - **Context7**: Node.js 라이브러리(Express 등)나 LLM API 코드를 쓰기 전에 반드시 최신 문서 확인. 모델 이름·엔드포인트를 추측하지 않는다.
 - **Playwright**: 화면 구현 후 실제 브라우저로 확인, QA 테스트. 휴대폰·PC 스크린샷은 `docs/screenshots/`에 저장. Playwright MCP는 작업 기록을 `.playwright-mcp/`에 남기므로 이 폴더는 `.gitignore`에 있다.
 
@@ -86,7 +86,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | Node.js / npm | v24.11.0 / 11.6.1 |
 | git | 2.50.1 |
 | Claude Code | 2.1.347 |
-| MCP | sequential-thinking, context7, playwright 모두 연결됨 |
+| MCP | sequential-thinking, context7, playwright 모두 연결됨 (sequential-thinking은 1단계부터 사용 중단) |
 
 macOS에는 GNU `timeout` 명령이 없다(명령 시간 제한은 다른 방법을 쓴다).
 

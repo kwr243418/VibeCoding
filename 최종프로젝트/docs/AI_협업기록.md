@@ -108,3 +108,23 @@
   - 마감일을 아직 모름(1단계에서 질문 예정).
 - 내 검토·판단:
 - 결과: 성공 (환경 확인·MCP 연결 확인·CLAUDE.md·협업 기록 완료. `timeout` 명령 실패는 바로 다시 실행해 해결)
+
+### [2] 2026-12-15 17:42 — 1단계 PRD 작성
+- 내 요청(원문): "응, 1단계 진행해줘" / (마감일 질문에 대한 답) "늦었어 오늘안에 마감해서 제출해야해", LLM 키: "OpenRouter" / (Sequential Thinking 오류 후) "오류가 뜨네 Sequential Thinking mcp는 사용하지 않는걸로 변경하고 다시 진행해줘"
+- 담당 서브에이전트 / 사용한 MCP: product-manager / Context7(OpenRouter 문서). Sequential Thinking은 호출 실패 후 사용 중단.
+- AI가 한 일:
+  - 마감일과 보유 LLM 키를 먼저 질문함 → 마감 오늘(2026-12-15), 키는 OpenRouter.
+  - (실패) Sequential Thinking으로 범위 판단을 정리하려 했으나 호출이 끝나지 않고 오류로 중단됨. 사용자 지시로 이 MCP 사용을 중단하고 CLAUDE.md의 MCP 규칙을 고침. 판단은 메인 Claude가 직접 정리해 product-manager에게 전달.
+  - Context7로 OpenRouter 공식 문서 확인: `POST https://openrouter.ai/api/v1/chat/completions`, Bearer 인증, 무료 모델(`:free`) 분당 20회·하루 50회(크레딧 10 미만).
+  - 키 없이 쓰는 공개 모델 목록 API(`GET /api/v1/models`)를 curl로 조회해 현재 무료 모델 13개 확인.
+  - product-manager가 `PRD_step1.md`(462줄: 문제·한계, 페르소나 2명, MoSCoW, F1-1~F1-13 사용자 스토리·완료 기준, 구조·API 초안 5개, 무료 LLM 후보 6개 비교, 환각 방지·데이터 검증, 비기능, 리스크, 범위 제외)와 `ROADMAP.md`(오늘 23:59까지 시각 단위 일정, 단계별 담당)를 작성.
+  - product-manager는 처음 쓴 초안에 사투리 예시 문장을 넣었다가, 지어낸 표현이 될 수 있어 스스로 지웠다고 보고함.
+- 바꾼 파일: `PRD_step1.md`(새로), `ROADMAP.md`(새로), `CLAUDE.md`(Sequential Thinking 중단·마감 반영), `docs/AI_협업기록.md`
+- 확신이 낮거나 내가 확인해야 할 것:
+  - 제출 시각을 23:59로 가정함. 더 이르면 일정 재조정 필요.
+  - 무료 모델들의 한국어·사투리 번역 품질은 아직 한 번도 시험하지 않음(2단계에서 소수 호출로 비교 예정).
+  - 퀴즈 정답 판정을 브라우저에서 하는 설계라 정답이 응답에 포함됨(학습용이라 허용했으나 확인 필요).
+  - ROADMAP 결정 기록의 Sequential Thinking 중단 시각 "17:30경"은 추정임.
+  - PRD 완료 기준은 문서로만 썼고 아직 아무것도 실행해 보지 않음.
+- 내 검토·판단:
+- 결과: 부분 성공 (PRD·ROADMAP 작성 완료. 단, 요청한 MCP 중 Sequential Thinking은 오류로 사용하지 못함)
