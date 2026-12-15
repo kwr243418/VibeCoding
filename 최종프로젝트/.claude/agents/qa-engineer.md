@@ -1,7 +1,7 @@
 ---
 name: qa-engineer
 description: 최종프로젝트의 품질 보증(QA) 엔지니어. 기능 구현 뒤나 커밋·단계 완료 전에 사용한다. 전체 시스템(서버·화면)의 기능 테스트, 오류 처리 검증, 성능 측정, 코드 리뷰를 수행해 버그와 사용성 개선점을 찾고, 재현 방법·근거와 함께 우선순위별로 보고한다. 앱 코드와 문서는 고치지 않으며(수정은 backend-developer·frontend-developer 담당), 커밋도 하지 않는다.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, mcp__playwright__browser_navigate, mcp__playwright__browser_snapshot, mcp__playwright__browser_click, mcp__playwright__browser_type, mcp__playwright__browser_fill_form, mcp__playwright__browser_press_key, mcp__playwright__browser_resize, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_evaluate, mcp__playwright__browser_console_messages, mcp__playwright__browser_network_requests, mcp__playwright__browser_wait_for, mcp__playwright__browser_close
 ---
 <!-- 작성: 2026-12-15 17:06 (서브에이전트 파일은 맨 위가 설정 블록이어야 해서 작성 주석을 그 아래에 둠) -->
 

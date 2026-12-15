@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<!-- 작성: 2026-12-15 18:12 (4-1단계: 공통 틀 + 번역 탭) -->
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>목포 사투리 번역기</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <!-- CSP default-src 'self' 때문에 인라인 스크립트 없이 외부 파일만 쓴다 -->
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <!-- 머리글: 앱 제목 -->
+  <header class="site-header">
+    <div class="wrap">
+      <h1 class="site-title">목포 사투리 번역기</h1>
+    </div>
+  </header>
+
+  <!-- 탭 막대: 일반 버튼 4개 + aria-current (WAI-ARIA tablist 대신, 결정 D3) -->
+  <nav class="tabs" aria-label="기능">
+    <div class="wrap tabs__list">
+      <button type="button" class="tab" data-tab="translate" aria-controls="panel-translate">번역</button>
+      <button type="button" class="tab" data-tab="dictionary" aria-controls="panel-dictionary">사전</button>
+      <button type="button" class="tab" data-tab="quiz" aria-controls="panel-quiz">퀴즈</button>
+      <button type="button" class="tab" data-tab="notes" aria-controls="panel-notes">오답 노트</button>
+    </div>
+  </nav>
+
+  <main class="wrap" id="main">
+    <!-- 번역 탭 -->
+    <section id="panel-translate" class="panel" aria-labelledby="h-translate">
+      <h2 id="h-translate" class="panel__title" tabindex="-1">번역</h2>
+
+      <!-- 입력 폼: 방향, 문장, 글자 수, 오류, 번역 버튼 -->
+      <form id="t-form" class="t-form" novalidate>
+        <fieldset class="direction">
+          <legend class="direction__legend">번역 방향</legend>
+          <div class="direction__options">
+            <label class="choice">
+              <input type="radio" name="direction" value="d2s" checked>
+              <span>사투리 → 표준어</span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="direction" value="s2d">
+              <span>표준어 → 사투리</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="field">
+          <label class="field__label" for="t-input">번역할 문장</label>
+          <textarea id="t-input" class="input" rows="3" placeholder="사투리나 표준어 문장을 입력하세요" aria-describedby="t-count"></textarea>
+          <p id="t-count" class="count">0 / 200</p>
+          <p id="t-error" class="field-error" role="alert"></p>
+        </div>
+
+        <div class="t-form__actions">
+          <button type="submit" id="t-submit" class="btn btn--primary">번역</button>
+        </div>
+      </form>
+
+      <!-- 사전 기반 결과 카드 -->
+      <section id="t-dict" class="card" aria-labelledby="h-t-dict">
+        <h3 id="h-t-dict" class="card__title">사전 기반 결과</h3>
+        <div id="t-dict-body" class="card__body" aria-live="polite"></div>
+      </section>
+
+      <!-- AI 문장 번역 카드 (사전 결과와 별도) -->
+      <section id="t-ai" class="card card--ai" aria-labelledby="h-t-ai" hidden>
+        <div class="card__head">
+          <h3 id="h-t-ai" class="card__title">AI 문장 번역</h3>
+          <span id="t-ai-badge" class="badge badge--ai" hidden>AI 생성, 정확하지 않을 수 있음</span>
+        </div>
+        <div id="t-ai-body" class="card__body" aria-live="polite"></div>
+      </section>
+    </section>
+
+    <!-- 사전 탭 (다음 단계에서 구현) -->
+    <section id="panel-dictionary" class="panel" aria-labelledby="h-dictionary" hidden>
+      <h2 id="h-dictionary" class="panel__title" tabindex="-1">사전</h2>
+      <p class="empty">사전 기능은 다음 단계에서 구현해요.</p>
+    </section>
+
+    <!-- 퀴즈 탭 (다음 단계에서 구현) -->
+    <section id="panel-quiz" class="panel" aria-labelledby="h-quiz" hidden>
+      <h2 id="h-quiz" class="panel__title" tabindex="-1">퀴즈</h2>
+      <p class="empty">퀴즈 기능은 다음 단계에서 구현해요.</p>
+    </section>
+
+    <!-- 오답 노트 탭 (다음 단계에서 구현) -->
+    <section id="panel-notes" class="panel" aria-labelledby="h-notes" hidden>
+      <h2 id="h-notes" class="panel__title" tabindex="-1">오답 노트</h2>
+      <p class="empty">오답 노트 기능은 다음 단계에서 구현해요.</p>
+    </section>
+  </main>
+
+  <!-- 바닥글: 검증 안내 -->
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>사투리 정보는 검증 전 내용이 포함될 수 있어요.</p>
+    </div>
+  </footer>
+</body>
+</html>

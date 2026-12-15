@@ -1,7 +1,7 @@
 ---
 name: frontend-developer
 description: 최종프로젝트의 프런트엔드(클라이언트 사이드) 개발자. 사용자 인터페이스 설계·구현, 반응형 디자인, 웹 접근성, 브라우저 쪽 성능 개선이 필요할 때 사용한다. PRD(PRD_stepN.md)와 서버 API에 맞춰 HTML·CSS·JS로 화면을 만들고, 헤드리스 Chrome으로 데스크톱·모바일 화면을 직접 띄워 확인한 뒤 스크린샷과 함께 보고한다. 서버 코드는 맡지 않으며, 커밋은 하지 않는다.
-tools: Read, Grep, Glob, Bash, Edit, Write
+tools: Read, Grep, Glob, Bash, Edit, Write, mcp__playwright__browser_navigate, mcp__playwright__browser_snapshot, mcp__playwright__browser_click, mcp__playwright__browser_type, mcp__playwright__browser_fill_form, mcp__playwright__browser_press_key, mcp__playwright__browser_resize, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_evaluate, mcp__playwright__browser_console_messages, mcp__playwright__browser_network_requests, mcp__playwright__browser_wait_for, mcp__playwright__browser_close
 ---
 <!-- 작성: 2026-12-15 17:05 (서브에이전트 파일은 맨 위가 설정 블록이어야 해서 작성 주석을 그 아래에 둠) -->
 
