@@ -1,4 +1,4 @@
-// 작성: 2026-12-15 18:15 (4-1단계: 공통 틀 + 번역 탭) / 수정: 2026-12-15 18:49 (QA D-3 포커스 유지·aria-disabled, D-4 서버와 같은 입력 정리·입력 오류 위치, D-5 NFC 글자 수, 사전 결과 안내 한 줄) / 수정: 2026-12-15 18:57 (QA N-1 로딩 중 다른 문장·방향 재제출 허용·사전 요청 10초 제한, N-2 ZWJ·ZWNJ 유지·글자 수를 정리 후 기준으로) / 수정: 2026-12-15 19:22 (4-2단계: 사전 탭 검색·목록·상태)
+// 작성: 2026-12-15 18:15 (4-1단계: 공통 틀 + 번역 탭) / 수정: 2026-12-15 18:49 (QA D-3 포커스 유지·aria-disabled, D-4 서버와 같은 입력 정리·입력 오류 위치, D-5 NFC 글자 수, 사전 결과 안내 한 줄) / 수정: 2026-12-15 18:57 (QA N-1 로딩 중 다른 문장·방향 재제출 허용·사전 요청 10초 제한, N-2 ZWJ·ZWNJ 유지·글자 수를 정리 후 기준으로) / 수정: 2026-12-15 19:22 (4-2단계: 사전 탭 검색·목록·상태) / 수정: 2026-12-15 19:29 (4-3단계: 퀴즈 탭 시작·문제·결과·오류, 오답 노트 저장)
 "use strict";
 
 /* ===== 상수 ===== */
@@ -695,6 +695,455 @@ function scheduleDictionarySearch() {
   d.timer = setTimeout(() => searchDictionary(d.input), DICT_DEBOUNCE_MS);
 }
 
+/* ===== 퀴즈 탭 ===== */
+
+// 퀴즈 문구 (PRD·설계 문구 그대로, 결과 한마디는 서버 resultMessages에서만)
+const QMSG = {
+  intro: (n) => `사투리 뜻 맞히기, 한 판 ${n}문제예요.`,
+  start: "퀴즈 시작",
+  loading: "문제 준비 중…",
+  band: "검증 전 데이터가 포함된 퀴즈입니다.",
+  loadFail: "퀴즈를 불러오지 못했어요.",
+  notEnough: "퀴즈를 만들 데이터가 부족해요.",
+  correct: "정답이에요!",
+  wrong: (answer) => `아쉬워요. 정답은 '${answer}'예요.`,
+  next: "다음 문제",
+  showResult: "결과 보기",
+  again: "다시 하기",
+  toNotes: "오답 노트 보기",
+  noStorage: "이 브라우저에서는 오답 노트를 저장할 수 없어요.",
+  noMessage: "결과 한마디를 불러오지 못했어요.",
+};
+
+// 오답 노트 localStorage 키 (형식이 바뀌면 v2로 새 키)
+const NOTES_KEY = "mokpo-dialect.wrongNotes.v1";
+
+// 퀴즈 요청 제한 시간 (사전 요청과 같게)
+const QUIZ_TIMEOUT_MS = 10000;
+
+// 퀴즈·오답 노트 상태 (state에 붙임)
+state.health = { total: null, verifiedCount: null }; // GET /api/health 값 (시작 화면 문제 수·경고 띠)
+state.quiz = {
+  phase: "start", // "start" | "loading" | "play" | "result" | "error"
+  mode: "normal", // "normal" | "retry"(오답 다시 풀기, 4-4에서 사용)
+  retryIds: null, // 다시 풀기 때 보낸 entryId 목록 (다시 시도용)
+  error: "",
+  errorCode: "",
+  questions: [], // 서버 questions 그대로
+  includesUnverified: false,
+  resultMessages: [],
+  index: 0, // 지금 문제 번호(0부터)
+  picked: null, // 지금 문제에서 고른 보기 번호, null = 아직
+  score: 0,
+  saveFailed: false, // 이번 답을 오답 노트에 저장하지 못함
+  requestId: 0,
+  controller: null,
+};
+state.notes = { storageOk: true, items: [] };
+
+/* --- 오답 노트 저장 (localStorage) --- */
+
+// 저장 가능 여부: 시험 키를 썼다 지워 본다
+function checkStorage() {
+  try {
+    const k = NOTES_KEY + ".test";
+    localStorage.setItem(k, "1");
+    localStorage.removeItem(k);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// 오답 노트 읽기: 깨졌거나 배열이 아니면 빈 목록, entryId·prompt·answer가 문자열인 항목만
+function readNotes() {
+  try {
+    const data = JSON.parse(localStorage.getItem(NOTES_KEY) || "[]");
+    if (!Array.isArray(data)) return [];
+    return data.filter((n) => n && typeof n.entryId === "string" && typeof n.prompt === "string" && typeof n.answer === "string");
+  } catch {
+    return [];
+  }
+}
+
+// 답할 때마다 저장: 틀리면 같은 entryId를 지우고 맨 앞에, 맞히면 같은 entryId를 뺀다. 실패하면 false
+function recordAnswer(q, pickedIndex) {
+  if (!state.notes.storageOk) return false;
+  try {
+    const items = readNotes().filter((n) => n.entryId !== q.entryId);
+    if (pickedIndex !== q.answerIndex) {
+      items.unshift({
+        entryId: q.entryId,
+        prompt: q.prompt,
+        question: q.question,
+        myAnswer: q.choices[pickedIndex],
+        answer: q.choices[q.answerIndex],
+        explanation: q.explanation || "",
+        verified: q.verified === true,
+        wrongAt: new Date().toISOString(),
+      });
+    }
+    localStorage.setItem(NOTES_KEY, JSON.stringify(items));
+    state.notes.items = items;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* --- 퀴즈 데이터 --- */
+
+// 서버 문제 모양 확인: 보기 4개(문자열), answerIndex 0~3, entryId·prompt 문자열
+function validQuestion(q) {
+  return (
+    q &&
+    typeof q.entryId === "string" &&
+    typeof q.prompt === "string" &&
+    Array.isArray(q.choices) &&
+    q.choices.length === 4 &&
+    q.choices.every((c) => typeof c === "string") &&
+    Number.isInteger(q.answerIndex) &&
+    q.answerIndex >= 0 &&
+    q.answerIndex < 4
+  );
+}
+
+// 결과 한마디 고르기: score10 = round(맞힌 수×10÷문제 수), minScore ≤ score10 ≤ maxScore (없으면 null)
+function pickResultMessage(score, total, messages) {
+  if (!total || !Array.isArray(messages)) return null;
+  const score10 = Math.round((score * 10) / total);
+  return (
+    messages.find(
+      (m) => m && typeof m.text === "string" && m.text && typeof m.minScore === "number" && typeof m.maxScore === "number" && m.minScore <= score10 && score10 <= m.maxScore,
+    ) || null
+  );
+}
+
+// 시작 화면에 보일 한 판 문제 수 (health 기준, 모르면 10)
+function plannedCount() {
+  const h = state.health;
+  if (typeof h.total !== "number") return 10;
+  if (typeof h.verifiedCount === "number" && h.verifiedCount >= 10) return 10;
+  return Math.min(10, h.total);
+}
+
+// 검증 전 데이터 경고 띠 (아이콘 + 글자 + 배경, 색만으로 구분하지 않음)
+function quizBand() {
+  const band = el("p", "q-band");
+  const icon = el("span", "q-band__icon", "!");
+  icon.setAttribute("aria-hidden", "true");
+  band.append(icon, el("span", null, QMSG.band));
+  return band;
+}
+
+/* --- 퀴즈 그리기 --- */
+
+// 시작 화면 (loading이면 시작 버튼만 잠그고 글자를 바꿈)
+function buildQuizStart(loading) {
+  const frag = document.createDocumentFragment();
+  const h = state.health;
+  // 새 판 기준: 검증 항목이 10개 미만이면 검증 전 데이터가 섞임
+  if (typeof h.verifiedCount === "number" && h.verifiedCount < 10) frag.append(quizBand());
+  frag.append(el("p", "q-intro", QMSG.intro(plannedCount())));
+  if (!state.notes.storageOk) frag.append(notice(QMSG.noStorage, false));
+  const btn = el("button", "btn btn--primary q-main-btn", loading ? QMSG.loading : QMSG.start);
+  btn.type = "button";
+  btn.id = "q-start";
+  if (loading) btn.setAttribute("aria-disabled", "true");
+  frag.append(btn);
+  return frag;
+}
+
+// 오류 화면: 데이터 부족(422)은 서버 문구만, 그 밖은 "불러오지 못했어요" + 서버 문구 + 다시 시도
+function buildQuizError() {
+  const q = state.quiz;
+  const block = el("div", "notice-block");
+  let box;
+  if (q.errorCode === "NOT_ENOUGH_DATA") {
+    box = notice(q.error || QMSG.notEnough, true);
+  } else {
+    box = notice(QMSG.loadFail, true);
+    if (q.error) box.querySelector("p").append(document.createElement("br"), q.error);
+  }
+  box.setAttribute("role", "alert");
+  block.append(box);
+  if (q.errorCode !== "NOT_ENOUGH_DATA") {
+    const retry = el("button", "btn", "다시 시도");
+    retry.type = "button";
+    retry.id = "q-retry";
+    block.append(retry);
+  }
+  return block;
+}
+
+// 문제 화면: 띠, 진행, 질문·사투리·배지, 보기 4개, 피드백(role=status), 다음 버튼
+function buildQuizPlay() {
+  const s = state.quiz;
+  const q = s.questions[s.index];
+  const total = s.questions.length;
+  const frag = document.createDocumentFragment();
+
+  if (s.includesUnverified) frag.append(quizBand());
+
+  // 진행: "3 / 10" + progress
+  const prog = el("div", "q-progress");
+  const label = el("p", "q-progress__text");
+  label.append(el("span", "sr-only", "문제 "), `${s.index + 1} / ${total}`);
+  const bar = document.createElement("progress");
+  bar.max = total;
+  bar.value = s.index + 1;
+  bar.setAttribute("aria-label", "진행");
+  prog.append(label, bar);
+  frag.append(prog);
+
+  // 질문 문장(서버 question 그대로) + 사투리(h3, 문제 바뀔 때 포커스)
+  frag.append(el("p", "q-question muted", q.question || "이 사투리의 뜻은?"));
+  const head = el("div", "q-head");
+  const prompt = el("h3", "q-prompt", q.prompt);
+  prompt.id = "q-prompt";
+  prompt.tabIndex = -1;
+  head.append(prompt, verifiedBadge(q.verified === true));
+  frag.append(head);
+
+  // 보기 4개
+  const ol = el("ol", "q-choices");
+  ol.setAttribute("aria-label", "보기");
+  q.choices.forEach((choice, i) => {
+    const li = el("li");
+    const btn = el("button", "q-choice");
+    btn.type = "button";
+    btn.dataset.index = String(i);
+    const num = el("span", "q-choice__num", String(i + 1));
+    num.setAttribute("aria-hidden", "true");
+    btn.append(num, el("span", "q-choice__text", choice), el("span", "q-choice__mark"));
+    li.append(btn);
+    ol.append(li);
+  });
+  frag.append(ol);
+
+  // 피드백 자리 (처음부터 있어야 스크린 리더가 바뀐 내용을 읽음)
+  const fb = el("div", "q-feedback");
+  fb.id = "q-feedback";
+  fb.setAttribute("role", "status");
+  frag.append(fb);
+
+  // 다음 문제 / 결과 보기 (답한 뒤 보임)
+  const next = el("button", "btn btn--primary q-main-btn", s.index + 1 < total ? QMSG.next : QMSG.showResult);
+  next.type = "button";
+  next.id = "q-next";
+  next.hidden = true;
+  frag.append(next);
+  return frag;
+}
+
+// 답한 뒤 모습을 그 자리에서 갱신: 보기 잠금(aria-disabled), ✓ 정답 / ✗ 내 답 글자, 피드백, 다음 버튼
+function paintAnswer() {
+  const s = state.quiz;
+  if (s.phase !== "play" || s.picked === null) return;
+  const q = s.questions[s.index];
+  for (const btn of document.querySelectorAll("#q-body .q-choice")) {
+    const i = Number(btn.dataset.index);
+    btn.setAttribute("aria-disabled", "true");
+    const mark = btn.querySelector(".q-choice__mark");
+    btn.classList.toggle("is-correct", i === q.answerIndex);
+    btn.classList.toggle("is-wrong", i === s.picked && i !== q.answerIndex);
+    if (i === q.answerIndex) mark.textContent = "✓ 정답";
+    else if (i === s.picked) mark.textContent = "✗ 내 답";
+    else mark.textContent = "";
+  }
+  const fb = document.getElementById("q-feedback");
+  const ok = s.picked === q.answerIndex;
+  const frag = document.createDocumentFragment();
+  frag.append(el("p", "q-feedback__title " + (ok ? "is-ok" : "is-bad"), ok ? QMSG.correct : QMSG.wrong(q.choices[q.answerIndex])));
+  if (q.explanation) frag.append(el("p", null, q.explanation));
+  if (s.saveFailed) frag.append(el("p", "muted small", QMSG.noStorage));
+  fb.replaceChildren(frag);
+  fb.classList.add("is-shown");
+  document.getElementById("q-next").hidden = false;
+}
+
+// 결과 화면: 점수(h3, 포커스), 결과 한마디 + 표준어 뜻 + 검증 배지, 다시 하기·오답 노트 보기
+function buildQuizResult() {
+  const s = state.quiz;
+  const total = s.questions.length;
+  const frag = document.createDocumentFragment();
+  if (s.includesUnverified) frag.append(quizBand());
+
+  const score = el("h3", "q-score", `${s.score} / ${total}`);
+  score.id = "q-score";
+  score.tabIndex = -1;
+  score.prepend(el("span", "q-score__label", "점수 "));
+  frag.append(score);
+
+  const box = el("div", "card q-message");
+  const msg = pickResultMessage(s.score, total, s.resultMessages);
+  if (msg) {
+    box.append(el("p", "q-message__text", msg.text));
+    const std = el("p", "muted");
+    std.append("표준어: " + (typeof msg.standard === "string" ? msg.standard : ""));
+    box.append(std, verifiedBadge(msg.verified === true));
+  } else {
+    box.append(el("p", "muted", QMSG.noMessage));
+  }
+  frag.append(box);
+
+  const actions = el("div", "q-actions");
+  const again = el("button", "btn btn--primary", QMSG.again);
+  again.type = "button";
+  again.id = "q-again";
+  const notes = el("button", "btn", QMSG.toNotes);
+  notes.type = "button";
+  notes.id = "q-to-notes";
+  actions.append(again, notes);
+  frag.append(actions);
+  return frag;
+}
+
+// 퀴즈 탭 다시 그리기 (단계별로 q-body를 통째로 바꿈)
+function renderQuiz() {
+  const s = state.quiz;
+  const body = document.getElementById("q-body");
+
+  // 로딩: 시작 버튼이 화면에 있으면 다시 그리지 않고 잠금만 (포커스 유지)
+  if (s.phase === "loading") {
+    body.setAttribute("aria-busy", "true");
+    const start = document.getElementById("q-start");
+    if (start) {
+      start.setAttribute("aria-disabled", "true");
+      start.textContent = QMSG.loading;
+    } else {
+      body.replaceChildren(el("p", "empty", QMSG.loading));
+    }
+    return;
+  }
+  body.removeAttribute("aria-busy");
+
+  if (s.phase === "start") body.replaceChildren(buildQuizStart(false));
+  else if (s.phase === "error") body.replaceChildren(buildQuizError());
+  else if (s.phase === "play") {
+    body.replaceChildren(buildQuizPlay());
+    paintAnswer();
+  } else if (s.phase === "result") body.replaceChildren(buildQuizResult());
+}
+
+/* --- 퀴즈 흐름 --- */
+
+// 문제 받아 오기: ids가 있으면 다시 풀기. 늦게 온 응답은 번호로 버림
+async function startQuiz(ids) {
+  const s = state.quiz;
+  if (s.phase === "loading") return; // 중복 요청 무시
+  if (s.controller) s.controller.abort();
+  const id = ++s.requestId;
+  const controller = new AbortController();
+  s.controller = controller;
+  s.mode = ids && ids.length ? "retry" : "normal";
+  s.retryIds = s.mode === "retry" ? ids.slice(0, 10) : null;
+  s.phase = "loading";
+  s.error = "";
+  s.errorCode = "";
+  // 시작 버튼이 없으면(결과 화면 등) 포커스를 패널 제목으로 옮겨 잃지 않게
+  const hadStart = Boolean(document.getElementById("q-start"));
+  renderQuiz();
+  if (!hadStart) document.getElementById("h-quiz").focus();
+
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, QUIZ_TIMEOUT_MS);
+
+  let data;
+  try {
+    const path = s.retryIds ? "/api/quiz?ids=" + encodeURIComponent(s.retryIds.join(",")) : "/api/quiz";
+    data = await api(path, { signal: controller.signal });
+  } catch (e) {
+    clearTimeout(timer);
+    if (id !== s.requestId) return;
+    if (controller.signal.aborted && !timedOut) return;
+    s.controller = null;
+    s.phase = "error";
+    s.errorCode = timedOut ? "TIMEOUT" : e.code || "";
+    s.error = timedOut ? MSG.offline : e.message || MSG.badResponse;
+    renderQuiz();
+    const retry = document.getElementById("q-retry");
+    if (retry) retry.focus();
+    else document.getElementById("h-quiz").focus();
+    return;
+  }
+  clearTimeout(timer);
+  if (id !== s.requestId) return;
+  s.controller = null;
+
+  // 응답 모양이 맞지 않으면 오류 화면
+  if (!data || !Array.isArray(data.questions) || data.questions.length === 0 || !data.questions.every(validQuestion)) {
+    s.phase = "error";
+    s.errorCode = "BAD_RESPONSE";
+    s.error = MSG.badResponse;
+    renderQuiz();
+    document.getElementById("q-retry").focus();
+    return;
+  }
+  s.questions = data.questions;
+  s.includesUnverified = data.includesUnverified === true;
+  s.resultMessages = Array.isArray(data.resultMessages) ? data.resultMessages : [];
+  s.index = 0;
+  s.picked = null;
+  s.score = 0;
+  s.saveFailed = false;
+  s.phase = "play";
+  renderQuiz();
+  document.getElementById("q-prompt").focus();
+}
+
+// 보기 고르기: 한 번만, 점수·오답 노트 저장 후 그 자리 갱신, 포커스는 다음 버튼으로
+function pickChoice(index) {
+  const s = state.quiz;
+  if (s.phase !== "play" || s.picked !== null) return;
+  const q = s.questions[s.index];
+  s.picked = index;
+  if (index === q.answerIndex) s.score += 1;
+  s.saveFailed = !recordAnswer(q, index);
+  paintAnswer();
+  document.getElementById("q-next").focus();
+}
+
+// 다음 문제 또는 결과
+function nextQuestion() {
+  const s = state.quiz;
+  if (s.phase !== "play" || s.picked === null) return;
+  if (s.index + 1 < s.questions.length) {
+    s.index += 1;
+    s.picked = null;
+    s.saveFailed = false;
+    renderQuiz();
+    document.getElementById("q-prompt").focus();
+  } else {
+    s.phase = "result";
+    renderQuiz();
+    document.getElementById("q-score").focus();
+  }
+}
+
+// 퀴즈 탭 이벤트 (q-body 안 버튼은 다시 그려지므로 위임)
+function bindQuizEvents() {
+  document.getElementById("q-body").addEventListener("click", (e) => {
+    const s = state.quiz;
+    const choice = e.target.closest(".q-choice");
+    if (choice) {
+      if (choice.getAttribute("aria-disabled") === "true") return;
+      pickChoice(Number(choice.dataset.index));
+      return;
+    }
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    if (btn.id === "q-start") startQuiz();
+    else if (btn.id === "q-retry") startQuiz(s.retryIds);
+    else if (btn.id === "q-next") nextQuestion();
+    else if (btn.id === "q-again") startQuiz();
+    else if (btn.id === "q-to-notes") showTab("notes");
+  });
+}
+
 /* ===== 시작 ===== */
 
 // 서버 상태 확인: ai가 false면 AI 카드에 처음부터 안내 (실패해도 앱은 계속)
@@ -702,6 +1151,14 @@ async function loadHealth() {
   try {
     const data = await api("/api/health");
     state.aiAvailable = typeof data.ai === "boolean" ? data.ai : null;
+    // 퀴즈 시작 화면용: 항목 수·검증 항목 수
+    if (typeof data.total === "number") state.health.total = data.total;
+    if (typeof data.verifiedCount === "number") state.health.verifiedCount = data.verifiedCount;
+    if (state.quiz.phase === "start") {
+      const hadFocus = document.activeElement && document.activeElement.id === "q-start";
+      renderQuiz();
+      if (hadFocus) document.getElementById("q-start").focus();
+    }
   } catch {
     state.aiAvailable = null;
   }
@@ -798,7 +1255,11 @@ function init() {
   state.translate.direction = checked ? checked.value : "d2s";
   state.translate.text = document.getElementById("t-input").value;
   state.dictionary.input = document.getElementById("d-q").value;
+  state.notes.storageOk = checkStorage();
+  if (state.notes.storageOk) state.notes.items = readNotes();
   bindEvents();
+  bindQuizEvents();
+  renderQuiz();
   showTab(location.hash.slice(1) || "translate", { focus: false });
   renderTranslate();
   loadHealth();

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 작성: 2026-12-15 18:12 (4-1단계: 공통 틀 + 번역 탭) / 수정: 2026-12-15 19:22 (4-2단계: 사전 탭 검색 폼·결과 수·목록 자리) -->
+<!-- 작성: 2026-12-15 18:12 (4-1단계: 공통 틀 + 번역 탭) / 수정: 2026-12-15 19:22 (4-2단계: 사전 탭 검색 폼·결과 수·목록 자리) / 수정: 2026-12-15 19:29 (4-3단계: 퀴즈 탭 자리) -->
 <html lang="ko">
 <head>
   <meta charset="utf-8">
@@ -97,10 +97,10 @@
       <div id="d-body" class="d-body"></div>
     </section>
 
-    <!-- 퀴즈 탭 (다음 단계에서 구현) -->
+    <!-- 퀴즈 탭: 시작·로딩·문제·결과·오류 화면을 app.js가 q-body 안에 그린다 -->
     <section id="panel-quiz" class="panel" aria-labelledby="h-quiz" hidden>
       <h2 id="h-quiz" class="panel__title" tabindex="-1">퀴즈</h2>
-      <p class="empty">퀴즈 기능은 다음 단계에서 구현해요.</p>
+      <div id="q-body" class="q-body"></div>
     </section>
 
     <!-- 오답 노트 탭 (다음 단계에서 구현) -->

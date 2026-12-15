@@ -1,4 +1,4 @@
-// 작성: 2026-12-15 18:21 / 수정: 2026-12-15 19:07 (4-2 GET /api/dictionary 라우트 추가)
+// 작성: 2026-12-15 18:21 / 수정: 2026-12-15 19:07 (4-2 GET /api/dictionary 라우트 추가) / 수정: 2026-12-15 19:29 (4-3 GET /api/quiz 라우트 추가)
 // 목포 사투리 번역기 서버: 시작(설정·.env·데이터 읽기), 공통 검사, 라우팅, 정적 파일. 기능 로직은 lib/에 둔다.
 const http = require("http");
 const path = require("path");
@@ -6,6 +6,7 @@ const config = require("./lib/config");
 const { ApiError, MESSAGES, sendJson, sendError, readJsonBody, checkApiRequest, serveStatic } = require("./lib/http");
 const { loadDictionary, DictionaryError, getEntries, countVerified, searchEntries } = require("./lib/dictionary");
 const { buildMatchers, runTranslate } = require("./lib/translate");
+const { makeQuiz, parseIds } = require("./lib/quiz");
 
 // .env 읽기 (파일이 없어도 시작. 이미 있는 환경 변수는 덮어쓰지 않음. 키 값은 출력하지 않음)
 try {
@@ -94,11 +95,31 @@ function handleDictionary(req, res) {
   sendJson(res, 200, result);
 }
 
-// /api 라우트 표 (퀴즈는 다음 단계에서 추가)
+// 퀴즈 오류 문구 (backend.md 2.5)
+const QUIZ_ERRORS = {
+  BAD_IDS: [400, "다시 풀 문제 정보가 올바르지 않아요."],
+  QUIZ_ITEMS_NOT_FOUND: [404, "오답 노트의 문제를 사전에서 찾지 못했어요. 오답 노트를 비우고 새로 풀어 주세요."],
+  NOT_ENOUGH_DATA: [422, "퀴즈를 만들 데이터가 부족해요."],
+};
+
+// GET /api/quiz?ids= — ids 없으면 새 판(10문제), 있으면 그 항목만 다시 풀기(최대 10개). 채점은 브라우저
+function handleQuiz(req, res) {
+  allow(req, "GET");
+  const ids = parseIds(new URL(req.url, "http://localhost").searchParams.get("ids"));
+  const result = ids?.error ? ids : makeQuiz(ENTRIES, dict.resultMessages, { ids, size: config.QUIZ_SIZE });
+  if (result.error) {
+    const [status, message] = QUIZ_ERRORS[result.error];
+    throw new ApiError(status, result.error, message);
+  }
+  sendJson(res, 200, result);
+}
+
+// /api 라우트 표
 const ROUTES = {
   "/api/health": handleHealth,
   "/api/dictionary": handleDictionary,
   "/api/translate": handleTranslate,
+  "/api/quiz": handleQuiz,
 };
 
 const server = http.createServer(async (req, res) => {

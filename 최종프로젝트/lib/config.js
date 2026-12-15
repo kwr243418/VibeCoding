@@ -1,4 +1,4 @@
-// 작성: 2026-12-15 18:11 / 수정: 2026-12-15 19:07 (사전 검색어 한도 주석)
+// 작성: 2026-12-15 18:11 / 수정: 2026-12-15 19:07 (사전 검색어 한도 주석) / 수정: 2026-12-15 19:29 (QUIZ_SIZE 주석 정리)
 // 서버 설정 상수 한 곳 (PRD_step2 4장). 한도·시간을 바꿀 때는 여기만 고친다.
 const path = require("path");
 
@@ -16,7 +16,7 @@ const PUBLIC_DIR = path.join(ROOT_DIR, "public");
 const MAX_TEXT_CHARS = 200; // 번역 입력 (코드 포인트 기준)
 const MAX_QUERY_CHARS = 30; // 사전 검색어 (코드 포인트, 앞뒤 공백 제거 후)
 const MAX_BODY_BYTES = 4 * 1024; // POST 본문 4KB
-const QUIZ_SIZE = 10; // 한 판 문제 수 (4-3에서 사용)
+const QUIZ_SIZE = 10; // 한 판 문제 수
 
 // AI 서버 쪽 안전망 시간 (ai 모듈 20초 + 여유, PRD_step2 7.5)
 const AI_SERVER_TIMEOUT_MS = 22000;
