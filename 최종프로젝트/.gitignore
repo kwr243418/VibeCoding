@@ -1,8 +1,8 @@
-# 작성: 2026-12-15 17:14
+# 작성: 2026-12-15 17:14 / 수정: 2026-12-15 17:52 (data/ → /data/, lib/data/ 데이터 파일이 무시되던 문제 수정)
 # API 키 (절대 커밋하지 않음)
 .env
 # 서버 데이터 폴더(구현 후 사용)
-data/
+/data/
 # Playwright MCP 작업 기록
 .playwright-mcp/
 node_modules/

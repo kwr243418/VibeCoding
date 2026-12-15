@@ -128,3 +128,22 @@
   - PRD 완료 기준은 문서로만 썼고 아직 아무것도 실행해 보지 않음.
 - 내 검토·판단:
 - 결과: 부분 성공 (PRD·ROADMAP 작성 완료. 단, 요청한 MCP 중 Sequential Thinking은 오류로 사용하지 못함)
+
+### [3] 2026-12-15 17:52 — 2단계 기술 설계
+- 내 요청(원문): "응, 23:59 맞고 기본 모듈로 2단계 진행해줘" / (API 키 질문 답) "Study-05 키 복사 (Recommended)"
+- 담당 서브에이전트 / 사용한 MCP: backend-developer, frontend-developer, ai-engineer(세 명 동시 진행) → product-manager(통합) / Context7(1단계에서 확인한 OpenRouter 문서 내용을 ai-engineer에게 전달. 이번 단계에서 새로 호출하지는 않음)
+- AI가 한 일:
+  - 이 폴더에 `.env`가 없어 사용자 선택에 따라 Study-05/.env에서 `OPENROUTER_API_KEY` 줄만 복사(권한 600, 값은 출력하지 않음, `.gitignore`로 제외 확인). `.env.example`에 값 없는 `OPENROUTER_API_KEY=` 추가.
+  - backend-developer: `docs/design/backend.md` — 폴더 구조, API 5개→4개로 축소(결과 한마디 API를 퀴즈 응답에 합침), 데이터 스키마(`lib/data/dialect.json`), 사전 치환 알고리즘(긴 표현 우선, 조각 배열로 하이라이트)과 한계(조사·어미 활용·띄어쓰기·동음이의), 보안, 시험 계획.
+  - frontend-developer: `docs/design/frontend.md` — 탭 4개 화면, 상태별 화면, 하이라이트 접근성(색+밑줄+번호, 진짜 버튼), 360px·1280px 와이어프레임, 오답 노트 localStorage 키.
+  - ai-engineer: `docs/design/ai.md`, `lib/ai/prompts/translate_v1.md` — 실제 호출 8회로 무료 모델 시험. 성공 근거는 muse-ember 2회뿐이고, gemma 2종·glm은 공용 풀 429로 시험 못 함, nemotron은 reasoning 켜면 빈 응답·끄면 한 번 모순 출력. 기본 muse-ember, 대체 nemotron 1회로 정함. 파인튜닝은 하지 않기로(데이터 부족·미검증, OpenRouter 지원 확인 못 함, 마감). 사투리 문장은 지어내지 않고 가짜 표기 `〔시험표현〕`으로 시험.
+  - product-manager: 세 설계를 `PRD_step2.md`로 통합. 메인이 찾은 불일치 9건 + 본인이 찾은 2건, 총 11건의 해결안 표, 결정 D1~D11, 사용자 질문 5개.
+  - (실패·오류와 해결) 0단계에서 메인이 만든 `.gitignore`의 `data/` 규칙이 `lib/data/dialect.json`까지 무시하는 실수를 product-manager가 발견. 메인이 `/data/`로 고치고 `git check-ignore`로 확인.
+- 바꾼 파일: `PRD_step2.md`(새로), `docs/design/backend.md`·`frontend.md`·`ai.md`(새로), `lib/ai/prompts/translate_v1.md`(새로), `ROADMAP.md`, `.gitignore`, `.env.example`, `docs/AI_협업기록.md`. (`.env`는 만들었지만 커밋 제외)
+- 확신이 낮거나 내가 확인해야 할 것:
+  - 모델 선택 근거가 성공 호출 2회뿐임. 다른 모델과 공정하게 비교하지 못함(429 때문).
+  - 사투리 번역 정확성은 전혀 평가하지 않음 — 데이터 검증(3단계 이후) 전까지 AI 번역은 "AI 생성" 표시에 의존.
+  - 사전 치환은 형태소 분석 없이 문자열 매칭이라 조사·어미 활용·동음이의에서 틀릴 수 있음(설계 문서 4.5에 한계 명시).
+  - PRD_step2 12장의 사용자 질문 5개.
+- 내 검토·판단:
+- 결과: 부분 성공 (설계 통합 완료. 모델 비교는 429로 일부만 됨, .gitignore 실수는 발견 후 수정)
