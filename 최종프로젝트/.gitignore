@@ -1,0 +1,8 @@
+# 작성: 2026-12-15 17:14
+# API 키 (절대 커밋하지 않음)
+.env
+# 서버 데이터 폴더(구현 후 사용)
+data/
+# Playwright MCP 작업 기록
+.playwright-mcp/
+node_modules/

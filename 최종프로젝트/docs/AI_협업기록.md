@@ -1,0 +1,110 @@
+<!-- 작성: 2026-12-15 17:14 -->
+# AI 협업 기록
+
+"목포 사투리 번역기 + 사투리 퀴즈" 프로젝트에서 AI(Claude Code, 서브에이전트, MCP)와 협업한 과정을 요청마다 기록합니다. "내 검토·판단"은 프로젝트 작성자가 직접 씁니다.
+
+### [1] 2026-12-15 17:14 — 0단계 환경 점검과 준비
+- 내 요청(원문): 아래 펼침 안에 그대로 옮김
+
+<details>
+<summary>요청 원문 펼치기</summary>
+
+```
+나는 "인공지능활용실습" 과목 개인 텀프로젝트로 "목포 사투리 번역기 + 사투리 퀴즈" 웹앱을 만들 거야. 너는 총괄 오케스트레이터로서 이 프로젝트 폴더의 서브에이전트 5개와 MCP 3개를 활용해 진행해줘.
+
+## 서브에이전트 (.claude/agents/)
+- product-manager: 기획·전체 일정 관리. 코드 수정 ✗ (문서만). 산출물: PRD_stepN.md, ROADMAP.md
+- backend-developer: 서버 설계, API, 데이터, 보안·성능. 산출물: server.js, lib/
+- ai-engineer: AI 서비스 연동, 프롬프트, AI 처리 흐름, 파인튜닝 검토. 산출물: lib/ai/
+- frontend-developer: 화면 설계·구현, 휴대폰·PC 화면 대응, 접근성. 산출물: public/
+- qa-engineer: 기능 테스트, 오류 처리 검증, 성능, 코드 리뷰, 사용성. 코드 수정 ✗ (읽기·실행만). 산출물: 버그 보고서
+
+역할 경계를 지켜줘. product-manager와 qa-engineer는 코드를 고치지 않는다. qa-engineer가 찾은 버그는 해당 영역 담당(backend-developer / ai-engineer / frontend-developer)이 고치고, 고친 뒤 qa-engineer가 다시 확인한다. qa-engineer의 버그 보고서는 네가 docs/QA_보고서.md에 저장해줘.
+
+## MCP 사용 규칙
+- Sequential Thinking: PRD 작성, 기술 결정, 구조 설계처럼 판단이 필요한 단계에서 반드시 사용
+- Context7: Node.js 라이브러리(Express 등)나 LLM API 코드를 쓰기 전에 반드시 최신 문서 확인. 모델 이름이나 엔드포인트를 추측하지 말 것
+- Playwright: 화면 구현 후 실제 브라우저로 확인, QA 테스트, 휴대폰·PC 화면 스크린샷을 docs/screenshots/에 저장
+
+## 프로젝트 개요
+- 대상 사용자: 다른 지역에서 목포로 온 대학 신입생·유학생, 사투리가 궁금한 사람
+- 구조: Node.js 서버(server.js) + 서버 로직(lib/) + AI 처리(lib/ai/) + 화면(public/)
+- 핵심 기능
+  1. 양방향 번역 (사투리 ↔ 표준어): 사전 기반 치환 + LLM 문장 번역, 바뀐 표현 하이라이트와 설명
+  2. 사투리 사전: 검색, 뜻, 예문, 검증 여부 표시
+  3. 사투리 퀴즈: 한 판 10문제, 4지선다, 점수와 결과 한마디(사투리로)
+  4. 오답 노트: 틀린 문제 다시 보기·다시 풀기
+- LLM 호출이 실패하거나 API 키가 없어도 사전 기반 번역과 퀴즈는 동작해야 함
+
+## 꼭 지킬 규칙
+1. 사투리 표현을 지어내지 말 것. AI가 만든 사투리 데이터는 모두 verified: false로 두고, 확신이 낮으면 note에 이유를 적을 것. verified: true는 내가 직접 검증한 뒤에만 바꾼다. 퀴즈는 verified 항목만 사용하되, 개발 중에는 "검증 전 데이터" 표시를 하고 전체 사용 가능.
+2. API 키는 .env에만 두고 .gitignore에 추가할 것. 코드·문서·커밋에 키를 넣지 말 것. .env.example은 만들어 둘 것.
+3. 1인 학생 프로젝트이고 마감이 가까우니 "작고 확실하게 동작하는 것"을 우선할 것. 요청하지 않은 기능은 추가하지 말고 제안만 할 것.
+4. 단계마다 계획을 먼저 말하고, 끝나면 바꾼 파일과 내가 직접 확인할 방법을 알려줄 것. 각 단계가 끝나면 내 승인을 받고 다음으로 넘어갈 것.
+5. 단계마다 git commit 할 것. 메시지 형식: [단계명] 내용
+
+## AI 협업 기록 (평가 핵심이므로 반드시 지킬 것)
+내 요청 하나를 처리할 때마다 docs/AI_협업기록.md 맨 아래에 아래 형식으로 추가해줘. 시간은 date 명령으로 확인해.
+
+### [번호] YYYY-MM-DD HH:MM — 단계 이름
+- 내 요청(원문): (내 프롬프트 그대로)
+- 담당 서브에이전트 / 사용한 MCP:
+- AI가 한 일:
+- 바꾼 파일:
+- 확신이 낮거나 내가 확인해야 할 것:
+- 내 검토·판단: (비워 둘 것 — 내가 직접 작성)
+- 결과: 성공 / 부분 성공 / 실패 (이유)
+
+실패한 시도와 오류 해결 과정도 빼지 말고, 실제보다 좋게 쓰지 말 것.
+
+## 진행 단계 (각 단계 끝마다 내 승인)
+0단계 — 환경 점검과 준비 (너)
+  - 명령어로 내 로컬 환경 확인: OS, 셸, Node.js·npm·git 버전, 서브에이전트 5개 인식 여부, MCP 3개 연결 상태. 표로 정리.
+  - 없는 도구는 설치하지 말고 방법만 알려줄 것.
+  - 위 규칙과 환경 요약을 담은 CLAUDE.md를 만들고, docs/AI_협업기록.md에 첫 기록을 남길 것.
+
+1단계 — PRD 작성 (product-manager + Sequential Thinking + Context7)
+  - PRD_step1.md에 포함: 문제와 기존 방식의 한계, 페르소나 2명과 사용 시나리오, 기능 우선순위(MoSCoW), 기능별 사용자 스토리와 완료 기준, 시스템 구조와 API 목록 초안, AI 활용 설계(무료로 쓸 수 있는 LLM 후보 비교, 환각 방지, 데이터 검증 방법), 비기능 요구사항(보안, 반응형, 접근성, LLM 실패 시 대체 동작), 리스크와 대응, 범위 제외 항목
+  - ROADMAP.md: 단계별 일정과 담당 서브에이전트. 마감일은 먼저 나에게 물어보고 반영할 것
+
+2단계 — 기술 설계 (backend-developer + ai-engineer + frontend-developer → product-manager가 정리)
+  - backend-developer: 폴더 구조, API 명세, 데이터 형식
+  - ai-engineer: AI 처리 흐름, 번역 프롬프트 v1(lib/ai/prompts/translate_v1.md), 파인튜닝 필요 여부 검토
+  - frontend-developer: 화면 구성, 휴대폰·PC 레이아웃
+  - product-manager가 세 설계안을 PRD_step2.md로 합치고, 서로 안 맞는 부분은 나에게 질문
+
+3단계 — 사투리 데이터 초안 (ai-engineer + backend-developer)
+  - 단어·어미·감탄사를 섞어 40개 정도, lib/ 아래 데이터 파일로. 모두 verified: false. 내가 검증할 목록을 따로 정리해줄 것. 나는 이 단계 후에 직접 검증할 거야.
+
+4단계 — 기능 구현 (기능 하나씩: 번역 → 사전 → 퀴즈 → 오답노트)
+  - 기능마다 backend-developer, ai-engineer, frontend-developer가 각자 영역을 구현하고, 끝나면 qa-engineer가 Playwright로 PRD 완료 기준을 확인해서 버그 보고서를 낼 것.
+
+5단계 — 전체 QA (qa-engineer + Playwright)
+  - PRD의 모든 완료 기준 테스트, 빈 입력·긴 입력·사전에 없는 단어·LLM 실패 상황 확인, 퀴즈 보기 중복·정답 누락 확인, 코드 리뷰와 사용성 개선안. 버그는 심각도 순으로 정리하고, 고치기 전에 내 확인을 받을 것.
+
+6단계 — 제출 준비 (product-manager)
+  - README.md(실행 방법, 기능, 사용한 AI 도구·서브에이전트·MCP, 알려진 한계), 협업 기록 점검, 최종 정리 자료 개요(문제와 사용자 → 구현 기능 → AI 활용 과정 → 주요 문제 해결 → 결과·시연 → 한계와 개선 방향)
+
+지금은 0단계부터 시작하고, 0단계가 끝나면 멈추고 결과를 보고해줘.
+```
+
+</details>
+
+- 담당 서브에이전트 / 사용한 MCP: 서브에이전트 없음(0단계는 메인 Claude가 직접 수행) / Sequential Thinking, Context7, Playwright(각각 연결 확인용으로 1회씩 호출)
+- AI가 한 일:
+  - 명령어로 환경 확인: `sw_vers`, `uname -m`, `zsh --version`, `node -v`, `npm -v`, `git --version`, `claude --version`.
+  - 서브에이전트 5개 확인: `.claude/agents/`의 5개 파일 `name:`을 읽고, 세션의 에이전트 목록에 5개가 모두 나타나는지 확인.
+  - MCP 확인: `claude mcp list`로 연결 상태를 본 뒤, 실제 호출로 한 번씩 시험(Sequential Thinking 생각 1단계, Context7 `Express` 라이브러리 검색, Playwright `about:blank` 열기·닫기).
+  - 규칙과 환경 요약을 담아 `CLAUDE.md`를 다시 씀(이 요청 전에 만들어 둔 일반용 `CLAUDE.md`를 프로젝트 내용으로 교체. 커밋 형식을 `최종프로젝트: 내용`에서 요청대로 `[단계명] 내용`으로 바꿈).
+  - `.gitignore`(`.env`, `data/`, `.playwright-mcp/`, `node_modules/`)와 값 없는 `.env.example`을 만들고 `git check-ignore -v .env`로 제외되는 것을 확인.
+  - 이 협업 기록 파일 생성.
+  - (실패·오류와 해결) 처음 MCP 상태를 볼 때 `timeout 60 claude mcp list`를 썼는데 macOS에 `timeout` 명령이 없어 실패(`command not found: timeout`). `timeout` 없이 다시 실행해 해결.
+  - (실패·오류와 해결) Playwright 시험 호출이 프로젝트 폴더에 작업 기록(`.playwright-mcp/`)과 페이지 기록 파일(`page-…yml`)을 만듦. 앱과 관계없는 파일이라 `page-…yml`은 지우고 `.playwright-mcp/`는 `.gitignore`에 추가.
+- 바꾼 파일: `CLAUDE.md`(다시 씀), `.gitignore`(새로), `.env.example`(새로), `docs/AI_협업기록.md`(새로). 함께 커밋: 이 요청 전에 만든 `.claude/agents/` 5개 파일(아직 커밋 전이었음).
+- 확신이 낮거나 내가 확인해야 할 것:
+  - `.env.example`에는 아직 LLM API 키 이름이 없음. 어떤 LLM 서비스를 쓸지는 1단계(PRD)에서 정한 뒤 추가할 예정.
+  - 서브에이전트 지침에는 "외부 npm 패키지를 쓰지 않는 것이 기본"으로 되어 있음. Express 같은 라이브러리를 쓸지는 2단계 기술 설계에서 정해야 함.
+  - Node.js v24.11.0은 이전 프로젝트들(Node 18 이상 기준)과 맞음. 다른 컴퓨터에서 시연하면 그쪽 Node 버전도 확인 필요.
+  - 마감일을 아직 모름(1단계에서 질문 예정).
+- 내 검토·판단:
+- 결과: 성공 (환경 확인·MCP 연결 확인·CLAUDE.md·협업 기록 완료. `timeout` 명령 실패는 바로 다시 실행해 해결)
