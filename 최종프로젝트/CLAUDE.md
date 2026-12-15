@@ -1,4 +1,4 @@
-<!-- 작성: 2026-12-15 17:11 / 수정: 2026-12-15 17:14 (0단계: 목포 사투리 프로젝트 규칙·환경 요약 반영), 2026-12-15 17:40 (Sequential Thinking 사용 중단, 마감 반영) -->
+<!-- 작성: 2026-12-15 17:11 / 수정: 2026-12-15 17:14 (0단계: 목포 사투리 프로젝트 규칙·환경 요약 반영), 2026-12-15 17:40 (Sequential Thinking 사용 중단, 마감 반영), 2026-12-15 20:16 (5단계 F-2: 실행·시험 명령, 코드 구조 반영), 2026-12-15 20:19 (G-1: 사전 curl 예 인코딩) -->
 # CLAUDE.md
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   4. 오답 노트: 틀린 문제 다시 보기·다시 풀기
 - **LLM 호출이 실패하거나 API 키가 없어도 사전 기반 번역과 퀴즈는 동작해야 한다.**
 
-요구사항은 `PRD_step*.md`, 일정·진행 상태는 `ROADMAP.md`가 기준이다(1단계 이후 생성). 아직 앱 코드는 없다. 코드가 생기면 아래 "실행·시험"을 실제 명령으로 채운다.
+요구사항은 `PRD_step*.md`(확정 설계·결정은 `PRD_step2.md`), 일정·진행 상태는 `ROADMAP.md`, 시험 결과는 `docs/QA_보고서.md`가 기준이다. 4단계에서 네 기능을 모두 구현했다.
 
 ## 진행 방식 (사용자 지시)
 
@@ -75,7 +75,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 실행·시험
 
-아직 없다. 이전 프로젝트에는 테스트·린트 설정이 없었고, 문법 확인은 `node --check <파일>`, 로직은 가짜 의존성을 넣은 Node 스크립트, 화면은 브라우저(이 프로젝트에서는 Playwright MCP)로 점검했다. 임시 시험 스크립트는 프로젝트 폴더가 아니라 세션 scratchpad에 둔다.
+- 실행: `node server.js` → http://localhost:3000 (외부 npm 패키지 없음, `npm install` 불필요). 포트는 명령줄로만 바꾼다: `PORT=3001 node server.js` (`.env`의 `PORT`는 읽히지 않음, QA F-3).
+- 시험 서버: `PORT=3100 DATA_DIR=<scratchpad 데이터 사본> ENV_FILE=<빈 파일> node server.js` — 키 없이 띄워 실제 OpenRouter 호출을 막는다. 끝나면 띄운 PID만 종료한다.
+- 문법 확인: `node --check server.js lib/*.js lib/ai/*.js public/app.js`
+- API 확인 예: `curl http://localhost:3000/api/health`, `curl -G --data-urlencode "q=포도" http://localhost:3000/api/dictionary`(한글은 인코딩해야 함), `curl http://localhost:3000/api/quiz`, 번역은 `POST /api/translate` `{text, direction: "d2s"|"s2d", useAI}`.
+- 테스트·린트 설정은 없다. 로직은 가짜 의존성(`chatImpl`·`rng` 주입)을 넣은 Node 스크립트, 화면은 headless Chrome(CDP, 서브에이전트)과 Playwright MCP(메인 Claude)로 점검한다. 시험 스크립트는 프로젝트 폴더가 아니라 세션 scratchpad에 둔다.
+
+### 코드 구조 요약
+
+- `server.js`: 라우트 표(`/api/health`, `/api/translate`, `/api/dictionary`, `/api/quiz`)와 정적 파일. `lib/http.js`가 Host·Origin 검사, JSON 본문, 오류 형식을 맡는다.
+- `lib/dictionary.js`: `lib/data/dialect.json` 로드·시작 검사(어기면 한국어 오류 후 종료, 예문 불일치는 경고만), `searchEntries`.
+- `lib/translate.js`: 사전 기반 양방향 치환(긴 키 우선, 어미 연쇄 최대 3) + AI 결과 병합. AI가 실패해도 항상 사전 결과로 200.
+- `lib/ai/`: OpenRouter 호출(기본 모델 + 대체 모델, 전체 20초), 출력 검증. 프롬프트는 `lib/ai/prompts/`.
+- `lib/quiz.js`: `makeQuiz`/`parseIds`, 헷갈리는 보기 쌍은 `CONFUSABLE_GROUPS` 상수.
+- `public/app.js`: 탭별 상태(`state.translate`·`dictionary`·`quiz`·`notes`)와 render 함수. 오답 노트는 localStorage `mokpo-dialect.wrongNotes.v1`.
 
 ## 개발 환경 (0단계, 2026-12-15 확인)
 
