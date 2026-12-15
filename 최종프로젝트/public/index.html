@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 작성: 2026-12-15 18:12 (4-1단계: 공통 틀 + 번역 탭) / 수정: 2026-12-15 19:22 (4-2단계: 사전 탭 검색 폼·결과 수·목록 자리) / 수정: 2026-12-15 19:29 (4-3단계: 퀴즈 탭 자리) -->
+<!-- 작성: 2026-12-15 18:12 (4-1단계: 공통 틀 + 번역 탭) / 수정: 2026-12-15 19:22 (4-2단계: 사전 탭 검색 폼·결과 수·목록 자리) / 수정: 2026-12-15 19:29 (4-3단계: 퀴즈 탭 자리) / 수정: 2026-12-15 19:55 (4-4단계: 오답 노트 탭 상태 줄·목록 자리) -->
 <html lang="ko">
 <head>
   <meta charset="utf-8">
@@ -103,10 +103,12 @@
       <div id="q-body" class="q-body"></div>
     </section>
 
-    <!-- 오답 노트 탭 (다음 단계에서 구현) -->
+    <!-- 오답 노트 탭: 개수·버튼 줄·목록·빈 상태·저장 불가 안내를 app.js가 n-body 안에 그린다 -->
     <section id="panel-notes" class="panel" aria-labelledby="h-notes" hidden>
       <h2 id="h-notes" class="panel__title" tabindex="-1">오답 노트</h2>
-      <p class="empty">오답 노트 기능은 다음 단계에서 구현해요.</p>
+      <!-- 지우기·비우기 결과 안내 (스크린 리더가 읽음, 화면에는 작게) -->
+      <p id="n-status" class="n-status muted small" role="status"></p>
+      <div id="n-body" class="n-body"></div>
     </section>
   </main>
 

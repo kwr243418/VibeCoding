@@ -1,4 +1,4 @@
-// 작성: 2026-12-15 18:15 (4-1단계: 공통 틀 + 번역 탭) / 수정: 2026-12-15 18:49 (QA D-3 포커스 유지·aria-disabled, D-4 서버와 같은 입력 정리·입력 오류 위치, D-5 NFC 글자 수, 사전 결과 안내 한 줄) / 수정: 2026-12-15 18:57 (QA N-1 로딩 중 다른 문장·방향 재제출 허용·사전 요청 10초 제한, N-2 ZWJ·ZWNJ 유지·글자 수를 정리 후 기준으로) / 수정: 2026-12-15 19:22 (4-2단계: 사전 탭 검색·목록·상태) / 수정: 2026-12-15 19:29 (4-3단계: 퀴즈 탭 시작·문제·결과·오류, 오답 노트 저장)
+// 작성: 2026-12-15 18:15 (4-1단계: 공통 틀 + 번역 탭) / 수정: 2026-12-15 18:49 (QA D-3 포커스 유지·aria-disabled, D-4 서버와 같은 입력 정리·입력 오류 위치, D-5 NFC 글자 수, 사전 결과 안내 한 줄) / 수정: 2026-12-15 18:57 (QA N-1 로딩 중 다른 문장·방향 재제출 허용·사전 요청 10초 제한, N-2 ZWJ·ZWNJ 유지·글자 수를 정리 후 기준으로) / 수정: 2026-12-15 19:22 (4-2단계: 사전 탭 검색·목록·상태) / 수정: 2026-12-15 19:29 (4-3단계: 퀴즈 탭 시작·문제·결과·오류, 오답 노트 저장) / 수정: 2026-12-15 19:55 (4-4단계: 오답 노트 탭 목록·다시 풀기·지우기·비우기, QA Q-1 정답 조사 받침 처리, Q-2 다시 풀기 400·404에 새 퀴즈 시작·오답 노트 보기)
 "use strict";
 
 /* ===== 상수 ===== */
@@ -176,6 +176,12 @@ function showTab(name, { focus = true } = {}) {
   if (focus) document.querySelector("#panel-" + name + " .panel__title").focus();
   // 사전 탭을 처음 열 때 전체 목록 불러오기
   if (name === "dictionary" && state.dictionary.status === "idle") searchDictionary("");
+  // 오답 노트 탭은 열 때마다 localStorage에서 다시 읽어 그림 (지난 안내 문구는 지움)
+  if (name === "notes") {
+    document.getElementById("n-status").textContent = "";
+    loadNotes();
+    renderNotes();
+  }
 }
 
 /* ===== 번역: 입력 ===== */
@@ -706,14 +712,29 @@ const QMSG = {
   loadFail: "퀴즈를 불러오지 못했어요.",
   notEnough: "퀴즈를 만들 데이터가 부족해요.",
   correct: "정답이에요!",
-  wrong: (answer) => `아쉬워요. 정답은 '${answer}'예요.`,
+  wrong: (answer) => `아쉬워요. 정답은 '${answer}'${ieyo(answer)}.`,
   next: "다음 문제",
   showResult: "결과 보기",
   again: "다시 하기",
   toNotes: "오답 노트 보기",
   noStorage: "이 브라우저에서는 오답 노트를 저장할 수 없어요.",
   noMessage: "결과 한마디를 불러오지 못했어요.",
+  newQuiz: "새 퀴즈 시작",
+  retryLabel: (n) => `오답 다시 풀기 · ${n}문제`,
+  retryResult: "오답 다시 풀기 결과",
 };
+
+// "이에요/예요" 고르기 (QA Q-1): 끝의 공백·문장부호를 빼고 마지막 글자가 한글 음절이면 받침으로,
+// 한글이 아니면(숫자·영문 등) 어느 쪽이든 어색하지 않은 "(이)에요"
+function ieyo(word) {
+  const trimmed = String(word).replace(/[\s.,!?…~'"()\[\]·]+$/u, "");
+  const code = trimmed.codePointAt(trimmed.length - 1);
+  if (code === undefined || code < 0xac00 || code > 0xd7a3) return "(이)에요";
+  return (code - 0xac00) % 28 === 0 ? "예요" : "이에요";
+}
+
+// 다시 풀기 ids가 맞지 않을 때의 서버 오류 코드 (같은 ids로 다시 시도해도 소용없음, QA Q-2)
+const QUIZ_IDS_ERRORS = ["BAD_IDS", "QUIZ_ITEMS_NOT_FOUND"];
 
 // 오답 노트 localStorage 키 (형식이 바뀌면 v2로 새 키)
 const NOTES_KEY = "mokpo-dialect.wrongNotes.v1";
@@ -760,7 +781,13 @@ function readNotes() {
   try {
     const data = JSON.parse(localStorage.getItem(NOTES_KEY) || "[]");
     if (!Array.isArray(data)) return [];
-    return data.filter((n) => n && typeof n.entryId === "string" && typeof n.prompt === "string" && typeof n.answer === "string");
+    const seen = new Set();
+    return data.filter((n) => {
+      if (!n || typeof n !== "object" || typeof n.entryId !== "string" || typeof n.prompt !== "string" || typeof n.answer !== "string") return false;
+      if (!n.entryId || seen.has(n.entryId)) return false;
+      seen.add(n.entryId);
+      return true;
+    });
   } catch {
     return [];
   }
@@ -854,7 +881,8 @@ function buildQuizStart(loading) {
   return frag;
 }
 
-// 오류 화면: 데이터 부족(422)은 서버 문구만, 그 밖은 "불러오지 못했어요" + 서버 문구 + 다시 시도
+// 오류 화면: 데이터 부족(422)은 서버 문구만, 그 밖은 "불러오지 못했어요" + 서버 문구 + 다시 시도.
+// 다시 풀기 ids 오류(400·404)는 다시 시도 대신 "새 퀴즈 시작"(+ 다시 풀기였으면 "오답 노트 보기")
 function buildQuizError() {
   const q = state.quiz;
   const block = el("div", "notice-block");
@@ -867,7 +895,20 @@ function buildQuizError() {
   }
   box.setAttribute("role", "alert");
   block.append(box);
-  if (q.errorCode !== "NOT_ENOUGH_DATA") {
+  if (QUIZ_IDS_ERRORS.includes(q.errorCode)) {
+    const actions = el("div", "q-actions");
+    const fresh = el("button", "btn btn--primary", QMSG.newQuiz);
+    fresh.type = "button";
+    fresh.id = "q-again";
+    actions.append(fresh);
+    if (q.mode === "retry") {
+      const notes = el("button", "btn", QMSG.toNotes);
+      notes.type = "button";
+      notes.id = "q-to-notes";
+      actions.append(notes);
+    }
+    block.append(actions);
+  } else if (q.errorCode !== "NOT_ENOUGH_DATA") {
     const retry = el("button", "btn", "다시 시도");
     retry.type = "button";
     retry.id = "q-retry";
@@ -884,6 +925,7 @@ function buildQuizPlay() {
   const frag = document.createDocumentFragment();
 
   if (s.includesUnverified) frag.append(quizBand());
+  if (s.mode === "retry") frag.append(el("p", "q-mode muted small", QMSG.retryLabel(total)));
 
   // 진행: "3 / 10" + progress
   const prog = el("div", "q-progress");
@@ -968,6 +1010,7 @@ function buildQuizResult() {
   const total = s.questions.length;
   const frag = document.createDocumentFragment();
   if (s.includesUnverified) frag.append(quizBand());
+  if (s.mode === "retry") frag.append(el("p", "q-mode muted small", QMSG.retryResult));
 
   const score = el("h3", "q-score", `${s.score} / ${total}`);
   score.id = "q-score";
@@ -988,7 +1031,8 @@ function buildQuizResult() {
   frag.append(box);
 
   const actions = el("div", "q-actions");
-  const again = el("button", "btn btn--primary", QMSG.again);
+  // 다시 풀기 판에서 "다시 하기"는 헷갈리므로(같은 오답을 또 푸는지) "새 퀴즈 시작"으로
+  const again = el("button", "btn btn--primary", s.mode === "retry" ? QMSG.newQuiz : QMSG.again);
   again.type = "button";
   again.id = "q-again";
   const notes = el("button", "btn", QMSG.toNotes);
@@ -1007,7 +1051,7 @@ function renderQuiz() {
   // 로딩: 시작 버튼이 화면에 있으면 다시 그리지 않고 잠금만 (포커스 유지)
   if (s.phase === "loading") {
     body.setAttribute("aria-busy", "true");
-    const start = document.getElementById("q-start");
+    const start = s.mode === "normal" ? document.getElementById("q-start") : null;
     if (start) {
       start.setAttribute("aria-disabled", "true");
       start.textContent = QMSG.loading;
@@ -1042,7 +1086,7 @@ async function startQuiz(ids) {
   s.error = "";
   s.errorCode = "";
   // 시작 버튼이 없으면(결과 화면 등) 포커스를 패널 제목으로 옮겨 잃지 않게
-  const hadStart = Boolean(document.getElementById("q-start"));
+  const hadStart = s.mode === "normal" && Boolean(document.getElementById("q-start"));
   renderQuiz();
   if (!hadStart) document.getElementById("h-quiz").focus();
 
@@ -1065,8 +1109,8 @@ async function startQuiz(ids) {
     s.errorCode = timedOut ? "TIMEOUT" : e.code || "";
     s.error = timedOut ? MSG.offline : e.message || MSG.badResponse;
     renderQuiz();
-    const retry = document.getElementById("q-retry");
-    if (retry) retry.focus();
+    const firstBtn = document.querySelector("#q-body button");
+    if (firstBtn) firstBtn.focus();
     else document.getElementById("h-quiz").focus();
     return;
   }
@@ -1141,6 +1185,186 @@ function bindQuizEvents() {
     else if (btn.id === "q-next") nextQuestion();
     else if (btn.id === "q-again") startQuiz();
     else if (btn.id === "q-to-notes") showTab("notes");
+  });
+}
+
+/* ===== 오답 노트 탭 ===== */
+
+// 오답 노트 문구 (PRD·설계 문구 그대로)
+const NMSG = {
+  empty: "아직 틀린 문제가 없어요.",
+  toQuiz: "퀴즈 풀러 가기",
+  noStorage: "이 브라우저에서는 오답 노트를 저장할 수 없어요. (사생활 보호 모드 등)",
+  count: (n) => `틀린 문제 ${n}개`,
+  retry: (n) => `다시 풀기 (${n}문제)`,
+  limit: "다시 풀기는 최근 10개만 풀어요.",
+  clear: "오답 노트 비우기",
+  confirmClear: "오답 노트를 모두 지울까요? 되돌릴 수 없어요.",
+  cleared: "오답 노트를 비웠어요.",
+  removed: (p) => `오답 노트에서 '${p}' 문제를 지웠어요.`,
+  remove: "지우기",
+  saveFail: "오답 노트를 바꾸지 못했어요. 새로고침한 뒤 다시 시도해 주세요.",
+};
+
+// 다시 풀기 최대 문제 수 (서버 ids 최대 10개)
+const RETRY_MAX = 10;
+
+// localStorage에서 다시 읽어 state에 넣기 (저장 불가면 빈 목록)
+function loadNotes() {
+  state.notes.items = state.notes.storageOk ? readNotes() : [];
+}
+
+// 오답 목록 저장 (실패하면 false)
+function writeNotes(items) {
+  try {
+    if (items.length) localStorage.setItem(NOTES_KEY, JSON.stringify(items));
+    else localStorage.removeItem(NOTES_KEY);
+    state.notes.items = items;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// 틀린 때 표시: "12월 15일 18:03" (날짜가 깨졌으면 빈 문자열)
+function formatWrongAt(iso) {
+  if (typeof iso !== "string") return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// 오답 카드 한 장: 사투리(h3)+검증 배지 / ✗ 내 답 / ✓ 정답 / 설명 / 틀린 때 / 지우기
+function buildNoteCard(n) {
+  const li = el("li", "card n-card");
+  const head = el("div", "card__head");
+  head.append(el("h3", "card__title n-prompt", n.prompt), verifiedBadge(n.verified === true));
+  li.append(head);
+
+  // 내 답·정답: 기호는 aria-hidden, 글자로 구분
+  const rows = el("dl", "n-rows");
+  const addRow = (cls, mark, label, value) => {
+    const dt = el("dt", "n-row__label " + cls);
+    const icon = el("span", null, mark + " ");
+    icon.setAttribute("aria-hidden", "true");
+    dt.append(icon, label);
+    rows.append(dt, el("dd", "n-row__value", value));
+  };
+  if (typeof n.myAnswer === "string" && n.myAnswer) addRow("is-bad", "✗", "내 답", n.myAnswer);
+  addRow("is-ok", "✓", "정답", n.answer);
+  li.append(rows);
+
+  if (typeof n.explanation === "string" && n.explanation) li.append(el("p", "n-expl", n.explanation));
+
+  const foot = el("div", "n-foot");
+  const when = formatWrongAt(n.wrongAt);
+  foot.append(el("p", "muted small", when ? "틀린 때: " + when : ""));
+  const del = el("button", "btn n-remove", NMSG.remove);
+  del.type = "button";
+  del.dataset.entryId = n.entryId;
+  del.setAttribute("aria-label", `${n.prompt} ${NMSG.remove}`);
+  foot.append(del);
+  li.append(foot);
+  return li;
+}
+
+// 오답 노트 탭 다시 그리기: 저장 불가 / 빈 상태 / 개수·버튼 줄·목록
+function renderNotes() {
+  const body = document.getElementById("n-body");
+  if (!state.notes.storageOk) {
+    body.replaceChildren(notice(NMSG.noStorage, false));
+    return;
+  }
+  const items = state.notes.items;
+  if (!items.length) {
+    const block = el("div", "notice-block");
+    block.append(el("p", "empty", NMSG.empty));
+    const go = el("button", "btn btn--primary", NMSG.toQuiz);
+    go.type = "button";
+    go.id = "n-to-quiz";
+    block.append(go);
+    body.replaceChildren(block);
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  frag.append(el("p", "n-count", NMSG.count(items.length)));
+
+  const actions = el("div", "q-actions n-actions");
+  const retry = el("button", "btn btn--primary", NMSG.retry(Math.min(RETRY_MAX, items.length)));
+  retry.type = "button";
+  retry.id = "n-retry";
+  const clear = el("button", "btn btn--danger", NMSG.clear);
+  clear.type = "button";
+  clear.id = "n-clear";
+  actions.append(retry, clear);
+  frag.append(actions);
+  if (items.length > RETRY_MAX) frag.append(el("p", "muted small n-limit", NMSG.limit));
+
+  const ul = el("ul", "n-list");
+  ul.setAttribute("aria-label", "틀린 문제 목록");
+  for (const n of items) ul.append(buildNoteCard(n));
+  frag.append(ul);
+  body.replaceChildren(frag);
+}
+
+// 다시 풀기: 최신 10개 entryId로 퀴즈 탭에서 바로 시작 (시작 화면 건너뜀)
+function retryNotes() {
+  loadNotes();
+  const ids = state.notes.items.slice(0, RETRY_MAX).map((n) => n.entryId);
+  if (!ids.length) {
+    renderNotes();
+    return;
+  }
+  showTab("quiz");
+  startQuiz(ids);
+}
+
+// 항목 하나 지우기: 다시 그린 뒤 같은 자리(없으면 앞) 카드의 지우기 버튼, 목록이 비면 제목으로 포커스
+function removeNote(entryId) {
+  loadNotes();
+  const before = state.notes.items;
+  const idx = before.findIndex((n) => n.entryId === entryId);
+  if (idx < 0) {
+    renderNotes();
+    return;
+  }
+  const removed = before[idx];
+  const status = document.getElementById("n-status");
+  if (!writeNotes(before.filter((n) => n.entryId !== entryId))) {
+    status.textContent = NMSG.saveFail;
+    return;
+  }
+  renderNotes();
+  status.textContent = NMSG.removed(removed.prompt);
+  const buttons = document.querySelectorAll("#n-body .n-remove");
+  if (buttons.length) buttons[Math.min(idx, buttons.length - 1)].focus();
+  else document.getElementById("h-notes").focus();
+}
+
+// 전체 비우기: 브라우저 확인창(키보드·스크린 리더 지원) 후 삭제, 포커스는 제목으로
+function clearNotes() {
+  if (!window.confirm(NMSG.confirmClear)) return;
+  const status = document.getElementById("n-status");
+  if (!writeNotes([])) {
+    status.textContent = NMSG.saveFail;
+    return;
+  }
+  renderNotes();
+  status.textContent = NMSG.cleared;
+  document.getElementById("h-notes").focus();
+}
+
+// 오답 노트 탭 이벤트 (n-body 안 버튼은 다시 그려지므로 위임)
+function bindNotesEvents() {
+  document.getElementById("n-body").addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    if (btn.id === "n-retry") retryNotes();
+    else if (btn.id === "n-clear") clearNotes();
+    else if (btn.id === "n-to-quiz") showTab("quiz");
+    else if (btn.classList.contains("n-remove")) removeNote(btn.dataset.entryId);
   });
 }
 
@@ -1259,6 +1483,7 @@ function init() {
   if (state.notes.storageOk) state.notes.items = readNotes();
   bindEvents();
   bindQuizEvents();
+  bindNotesEvents();
   renderQuiz();
   showTab(location.hash.slice(1) || "translate", { focus: false });
   renderTranslate();
